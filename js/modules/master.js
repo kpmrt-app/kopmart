@@ -1,6 +1,6 @@
 import { db, collection, onSnapshot } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, modal, pager } from "../ui.js";
 
 const field = (label, input) => el("label", {}, label, input);
 const input = (name, required = false) => el("input", { name, required });
@@ -14,6 +14,7 @@ export function renderMaster(container) {
   const view = el("div");
   let current = "coa";
   let refresh = () => {};
+  const popup = modal(container);
 
   const assetAccounts = () => data.coa
     .filter((a) => a.level === 4 && a.type === "Asset" && a.active)
@@ -74,12 +75,16 @@ export function renderMaster(container) {
     const cancel = el("button", { type: "button", className: "ghost", textContent: "Batal" });
     const search = el("input", { type: "search", placeholder: "Cari..." });
     const body = el("tbody");
+    const pages = pager(() => draw());
+    const add = el("button", { type: "button", textContent: `Tambah ${page.title}` });
+    const heading = el("h3");
+
+    const show = (record) => { buildForm(record); heading.textContent = record ? `Ubah ${page.title}` : `Tambah ${page.title}`; popup.open(heading, form); };
 
     function buildForm(record) {
       editing = record;
       form.replaceChildren(...page.fields().map(([label, node]) => field(label, node)), el("div", {}, submit, " ", cancel));
-      submit.textContent = record ? "Simpan perubahan" : `Tambah ${page.title}`;
-      cancel.hidden = !record;
+      submit.textContent = record ? "Simpan perubahan" : "Simpan";
       if (!record) return;
       for (const node of form.elements) {
         if (!node.name) continue;
@@ -93,11 +98,11 @@ export function renderMaster(container) {
       const rows = [...data[name]]
         .sort((a, b) => String(a[page.key]).localeCompare(String(b[page.key])))
         .filter((r) => page.row(r).join(" ").toLowerCase().includes(query));
-      body.replaceChildren(...rows.map((record) => {
+      body.replaceChildren(...pages.slice(rows).map((record) => {
         const cells = page.row(record).map((value) => el("td", { textContent: value }));
         if (name === "coa") cells[1].className = "l" + record.level;
         const edit = el("button", { type: "button", className: "ghost", textContent: "Ubah" });
-        edit.addEventListener("click", () => { buildForm(record); form.scrollIntoView(); });
+        edit.addEventListener("click", () => show(record));
         return el("tr", {}, ...cells, el("td", {}, edit));
       }));
     }
@@ -112,24 +117,20 @@ export function renderMaster(container) {
       if (editing && name === "tenants") payload.id = editing.docId;
       withBusy(submit, async () => {
         await api(page.action, payload);
-        buildForm(null);
+        popup.close();
         toast("Data tersimpan.");
       });
     });
-    cancel.addEventListener("click", () => buildForm(null));
-    search.addEventListener("input", draw);
+    cancel.addEventListener("click", () => popup.close());
+    add.addEventListener("click", () => show(null));
+    search.addEventListener("input", () => { pages.reset(); draw(); });
 
-    // Pilihan akun baru diperbarui saat data tiba, tanpa menimpa isian pengguna.
-    let filled = false;
-    refresh = () => {
-      const typing = [...form.elements].some((n) => n.tagName === "INPUT" && n.value);
-      if (!typing && !editing && (!filled || data.coa.length)) { buildForm(null); filled = true; }
-      draw();
-    };
+    // Saat data baru tiba hanya tabel yang digambar ulang, isian di popup tidak ditimpa.
+    refresh = draw;
 
     const head = el("tr", {}, ...[...page.head, "Aksi"].map((t) => el("th", { textContent: t })));
-    view.replaceChildren(form, el("div", { className: "card" }, field("Cari", search), el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), body))));
-    buildForm(null);
+    view.replaceChildren(el("div", { className: "card" }, el("div", { className: "actions" }, add), field("Cari", search),
+      el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), body)), pages.node));
     draw();
   }
 

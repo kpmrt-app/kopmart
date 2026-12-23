@@ -1,6 +1,7 @@
+import { inputAngka } from "../angka.js";
 import { db, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy, badgeCell, askConfirm, askText } from "../ui.js";
+import { el, toast, withBusy, badgeCell, askConfirm, askText, modal, pager } from "../ui.js";
 import { exportExcel } from "../ekspor.js";
 import { showLog } from "./riwayat.js";
 
@@ -53,7 +54,7 @@ export function renderJournalForm(container) {
   function addRow(line = {}) {
     const akun = el("input", { className: "akun", placeholder: "Ketik kode atau nama akun", value: line.coaId ?? "" });
     akun.setAttribute("list", "daftarAkun");
-    const number = (value) => el("input", { type: "number", min: 0, step: "0.01", value: value || "" });
+    const number = (value) => inputAngka({ value: value || "" });
     const remove = el("button", { type: "button", className: "ghost", textContent: "×", title: "Hapus baris" });
     const up = el("button", { type: "button", className: "ghost", textContent: "↑", title: "Naikkan baris" });
     const tr = el("tr", {}, ...[akun, el("input", { value: line.memo ?? "" }), number(line.debit), number(line.credit), el("span", { className: "row-tools" }, up, remove)]
@@ -123,14 +124,15 @@ export function renderJournalList(container, profile, pendingOnly) {
   let shownRows = [];
   const download = el("button", { type: "button", className: "ghost", textContent: "Unduh Excel" });
   const logBox = el("div");
+  const pages = pager(() => draw());
   const summary = el("p");
   const body = el("tbody");
-  const detail = el("div");
+  const detail = modal(container, () => (selected = null));
   const filters = el("div", { className: "grid" });
   if (!pendingOnly) filters.append(field("Bulan", month), field("Status", status), field("Akun kas atau bank", cashAccount), field("Urutkan", order));
   filters.append(field("Cari", search));
-  container.append(detail, logBox, el("div", { className: "card" }, filters, el("div", { className: "actions noprint" }, download), summary,
-    el("div", { className: "table-wrap" }, el("table", {}, headRow(["Tanggal", "Nomor", "Keterangan", "Pembuat", "Total", "Status", ""]), body))));
+  container.append(el("div", { className: "card" }, filters, el("div", { className: "actions noprint" }, download), summary,
+    el("div", { className: "table-wrap" }, el("table", {}, headRow(["Tanggal", "Nomor", "Keterangan", "Pembuat", "Total", "Status", ""]), body)), pages.node));
 
   function draw() {
     const q = search.value.toLowerCase();
@@ -141,11 +143,11 @@ export function renderJournalList(container, profile, pendingOnly) {
       .sort((a, b) => (order.value === "besar" && b.total - a.total) || (order.value === "lama" ? -1 : 1) * (b.date.localeCompare(a.date) || b.number.localeCompare(a.number)));
     shownRows = shown;
     summary.textContent = `${shown.length} jurnal, total ${money(shown.reduce((s, j) => s + j.total, 0))}`;
-    body.replaceChildren(...shown.map((j) => {
+    body.replaceChildren(...pages.slice(shown).map((j) => {
       const open = el("button", { type: "button", className: "ghost", textContent: "Lihat" });
-      open.addEventListener("click", () => { selected = j.id; drawDetail(); detail.scrollIntoView(); });
+      open.addEventListener("click", () => { selected = j.id; drawDetail(); });
       return el("tr", {}, cell(j.date), cell(j.number), cell(j.description, "wrap"), cell(j.createdByName),
-        cell(money(j.total), "num"), badgeCell(STATUS[j.status], { pending: "wait", approved: "ok", rejected: "no" }[j.status]), el("td", {}, open));
+        cell(money(j.total), "num"), badgeCell(STATUS[j.status], { pending: "wait", approved: "ok", rejected: "no" }[j.status], ["approved", "rejected"].includes(j.status) ? j.decidedByName : ""), el("td", {}, open));
     }));
     drawDetail();
   }
@@ -158,7 +160,7 @@ export function renderJournalList(container, profile, pendingOnly) {
 
   function drawDetail() {
     const j = journals.find((x) => x.id === selected);
-    if (!j) return detail.replaceChildren();
+    if (!j) return detail.close();
     const maker = ["superadmin", "accounting"].includes(profile.role);
     const checker = ["superadmin", "manager"].includes(profile.role);
     const buttons = [];
@@ -201,24 +203,26 @@ export function renderJournalList(container, profile, pendingOnly) {
       }, true));
     }
     buttons.push(action("Riwayat", () => showLog(logBox, j.number, j.number), true));
-    buttons.push(action("Tutup", async () => { selected = null; drawDetail(); }, true));
+    buttons.push(action("Tutup", async () => { selected = null; detail.close(); }, true));
 
     const lines = j.lines.map((l) => el("tr", {},
       cell(`${l.coaId} ${accounts.get(l.coaId)?.name ?? ""}`), cell(l.memo, "wrap"),
       cell(money(l.debit), "num"), cell(money(l.credit), "num")));
     const info = [`${j.date}`, `Dibuat ${j.createdByName}`, STATUS[j.status],
-      j.decidedByName && `Diputuskan ${j.decidedByName}`, j.ref && `Ref ${j.ref}`,
+      j.decidedByName && `Diputuskan ${j.decidedByName}`, j.overrideByName && `Disetujui massal melalui ${j.overrideByName}`, j.ref && `Ref ${j.ref}`,
       j.note && `Alasan: ${j.note}`, j.reversedBy && `Sudah dibalik oleh ${j.reversedBy}`].filter(Boolean).join(" | ");
 
-    detail.replaceChildren(el("div", { className: "card" },
+    detail.open(
+
       el("h3", { textContent: `${j.number}: ${j.description}` }), el("p", { textContent: info }),
       el("div", { className: "table-wrap" }, el("table", {}, headRow(["Akun", "Catatan", "Debit", "Kredit"]), el("tbody", {}, ...lines))),
-      el("p", {}, ...buttons.flatMap((b) => [b, " "]))));
+      el("div", { className: "actions modal-actions" }, ...buttons));
   }
 
   function load() {
     stopJournals();
     journals = []; selected = null;
+    pages.reset();
     draw();
     const filter = pendingOnly ? where("status", "==", "pending") : where("period", "==", month.value);
     stopJournals = onSnapshot(query(collection(db, "journals"), filter), (snapshot) => {
@@ -231,18 +235,17 @@ export function renderJournalList(container, profile, pendingOnly) {
     if (!shownRows.length) throw new Error("Tidak ada jurnal untuk diunduh.");
     const c = (v) => Math.round((v || 0) * 100);
     const rows = shownRows.flatMap((j) => j.lines.map((l) => ({ style: "", cells: [j.date, j.number, j.description,
-      `${l.coaId} ${accounts.get(l.coaId)?.name ?? ""}`, l.memo || "", STATUS[j.status], c(l.debit), c(l.credit)] })));
+      `${l.coaId} ${accounts.get(l.coaId)?.name ?? ""}`, l.memo || "", STATUS[j.status], j.createdByName || "",
+      j.status === "approved" ? j.decidedByName || "" : "", c(l.debit), c(l.credit)] })));
     const total = (i) => rows.reduce((s, r) => s + r.cells[i], 0);
-    rows.push({ style: "total", cells: ["TOTAL", "", "", "", "", "", total(6), total(7)] });
+    rows.push({ style: "total", cells: ["TOTAL", "", "", "", "", "", "", "", total(8), total(9)] });
     await exportExcel({ file: `Daftar Jurnal ${pendingOnly ? "menunggu" : month.value}`, report: "Daftar Jurnal",
-      period: pendingOnly ? "Menunggu persetujuan" : `Periode ${month.value}`, sections: [{ sheet: "Jurnal", title: "Rincian", textColumns: 6,
-        head: ["Tanggal", "Nomor", "Keterangan", "Akun", "Catatan", "Status", "Debit", "Kredit"], rows }] });
+      period: pendingOnly ? "Menunggu persetujuan" : `Periode ${month.value}`, sections: [{ sheet: "Jurnal", title: "Rincian", textColumns: 8,
+        head: ["Tanggal", "Nomor", "Keterangan", "Akun", "Catatan", "Status", "Pembuat", "Disetujui oleh", "Debit", "Kredit"], rows }] });
   }));
-  cashAccount.addEventListener("change", draw);
-  order.addEventListener("change", draw);
+  for (const node of [cashAccount, order, status]) node.addEventListener("change", () => { pages.reset(); draw(); });
   month.addEventListener("change", load);
-  status.addEventListener("change", draw);
-  search.addEventListener("input", draw);
+  search.addEventListener("input", () => { pages.reset(); draw(); });
   const stopAccounts = onSnapshot(collection(db, "coa"), (snapshot) => {
     accounts = accountMap(snapshot);
     cashAccount.replaceChildren(el("option", { value: "", textContent: "Semua akun" }), ...[...accounts.values()]

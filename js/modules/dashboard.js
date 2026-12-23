@@ -3,6 +3,7 @@ import { el, toast } from "../ui.js";
 import { exportExcel, exportPdf } from "../ekspor.js";
 import { balanceAt, movement, monthKey } from "../hitung.js";
 import { BULAN, money, field, cell, table, watch, pick, level4, sah, today } from "./umum.js";
+import { kolom, area, donat, batang, mini, WARNA } from "../grafik.js";
 
 const LONG = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 const MM_REV = ["4110101", "4110112", "4110113", "4120103"], MM_COGS = ["5110101", "5110113", "5110114"];
@@ -27,13 +28,38 @@ function status(growth, expense) {
   return ["Kurang Baik", "no"];
 }
 
-/** Grafik lingkaran dua bagian. */
-function donut(a, b, labelA, labelB) {
-  const share = a + b > 0 ? (a / (a + b)) * 100 : 0;
-  return el("div", { className: "donut-wrap" },
-    el("div", { className: "donut", style: `background:conic-gradient(var(--navy) 0 ${share}%, ${a + b > 0 ? "var(--green)" : "var(--line)"} ${share}% 100%)` }),
-    el("div", {}, el("p", {}, el("i", { className: "dot" }), `${labelA}: ${rp(a)} (${percent(a + b ? share : null)})`),
-      el("p", {}, el("i", { className: "dot green" }), `${labelB}: ${rp(b)} (${percent(a + b ? 100 - share : null)})`)));
+const panel = (title, content, wide = false) => el("div", { className: wide ? "card wide" : "card" }, el("h3", { textContent: title }), content);
+const charts = (...panels) => el("div", { className: "charts" }, ...panels);
+
+/** Kartu indikator utama: nilai, perubahan terhadap pembanding, dan garis tren. */
+function kpi(label, value, { before, trend, expense, color, note } = {}) {
+  const growth = before ? ((value - before) / Math.abs(before)) * 100 : null;
+  const good = growth !== null && (expense ? growth <= 0 : growth >= 0);
+  const node = el("div", { className: "kpi" }, el("span", { textContent: label }), el("b", { textContent: rp(value) }),
+    growth === null ? el("small", { textContent: note ?? "Tanpa pembanding" })
+      : el("small", { className: good ? "up" : "down", textContent: `${growth >= 0 ? "▲" : "▼"} ${percent(Math.abs(growth))} ${good ? "membaik" : "memburuk"}` }));
+  node.style.setProperty("--kpi", color);
+  if (trend?.length > 1) node.append(mini(trend, color));
+  return node;
+}
+
+/** Menjumlahkan nilai menurut kunci, terurut dari yang terbesar. */
+function groupSum(rows, keyOf, valueOf) {
+  const map = new Map();
+  for (const r of rows) map.set(keyOf(r), (map.get(keyOf(r)) ?? 0) + valueOf(r));
+  return [...map].sort((a, b) => b[1] - a[1]);
+}
+
+/** Penjualan per tanggal, atau per bulan pada tampilan tahunan. */
+function salesTrend(rows, yearly) {
+  const map = new Map();
+  for (const t of rows) {
+    const key = yearly ? t.period : t.date;
+    map.set(key, (map.get(key) ?? 0) + toCents(t.total));
+  }
+  const keys = [...map.keys()].sort();
+  return keys.length ? kolom(keys.map((k) => (yearly ? BULAN[Number(k.slice(5)) - 1] : String(Number(k.slice(8))))), [{ name: "Penjualan", values: keys.map((k) => map.get(k)) }])
+    : el("p", { className: "empty", textContent: "Belum ada data." });
 }
 
 /** Daftar peringkat berdasarkan nilai penjualan. */
@@ -137,29 +163,52 @@ export function renderDashboard(container) {
       node.addEventListener("click", () => run(doc()).catch((e) => toast(e.message, true)));
       return node;
     };
-    const months = Array.from({ length: p.m }, (_, i) => figures([monthKey(p.year, i + 1)]));
-    const max = Math.max(1, ...months.flatMap((x) => [x.revenue, x.expense]));
-    const bar = (value, className, label) => {
-      const node = el("span", { className, style: `height:${Math.max(0, (value / max) * 140)}px` });
-      node.dataset.tip = `${label} ${rp(value)}`;
-      return node;
-    };
+    const indexes = Array.from({ length: p.m }, (_, i) => i + 1), labels = indexes.map((i) => BULAN[i - 1]);
+    const months = indexes.map((i) => figures([monthKey(p.year, i)]));
+    const endAt = (i, match) => level4(data.coa).filter(match).reduce((s, a) => s + balanceAt(opening, balances, p.year, i, a.id), 0);
+    const cashTrend = indexes.map((i) => endAt(i, (a) => a.id.startsWith("111")));
+    const assetTrend = indexes.map((i) => endAt(i, (a) => a.type === "Asset"));
+    const stockTrend = indexes.map((i) => endAt(i, (a) => a.id.startsWith("117")));
     const cashRows = level4(data.coa).filter((a) => a.id.startsWith("111")).map((a) => [a, balanceAt(opening, balances, p.year, p.m, a.id)]).filter(([, v]) => v);
+
+    /** Nilai per akun dikelompokkan menurut akun induknya. */
+    const byParent = (match, valueOf) => groupSum(level4(data.coa).filter(match).map((a) => [data.coa[a.parentId]?.name ?? a.name, valueOf(a)]), (r) => r[0], (r) => r[1]);
+    const spent = (a) => flow(p.now, (x) => x.id === a.id);
+    const balanceNow = (a) => balanceAt(opening, balances, p.year, p.m, a.id);
+    const expenseParts = byParent((a) => a.type === "Expense", spent);
+    const assetParts = byParent((a) => a.type === "Asset", balanceNow);
+    const topCosts = level4(data.coa).filter((a) => a.type === "Expense" && !a.id.startsWith("5"))
+      .map((a) => [a.name, spent(a)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    const minimarket = -flow(p.now, (a) => MM_REV.includes(a.id)) || 0, canteenRevenue = -flow(p.now, (a) => KT_REV.includes(a.id)) || 0;
+    const revenueParts = [["Minimarket", minimarket], ["Kantin", canteenRevenue], ["Pendapatan lain", now.revenue - minimarket - canteenRevenue]];
+    const previous = p.m > 1 ? p.m - 2 : null;
+    const balanceBefore = (trend) => (mode.value === "bulan" && previous !== null ? trend[previous] : null);
+    const profit = before.filled ? before.ebt : null;
+
     return [
       el("div", { className: "actions noprint" }, download("Unduh PDF", exportPdf), download("Unduh Excel", exportExcel)),
-      el("div", { className: "stats" }, ...cards.map(([n, v]) => card(n, rp(v)))),
-      el("div", { className: "card" }, el("h3", { textContent: `Pertumbuhan Kinerja (vs ${p.versus})` }),
+      el("div", { className: "kpis" },
+        kpi("Pendapatan", now.revenue, { before: before.filled && before.revenue, trend: months.map((x) => x.revenue), color: WARNA[0] }),
+        kpi("Pengeluaran", now.expense, { before: before.filled && before.expense, trend: months.map((x) => x.expense), color: WARNA[1], expense: true }),
+        kpi("Laba Sebelum Pajak", now.ebt, { before: profit, trend: months.map((x) => x.ebt), color: WARNA[2] }),
+        kpi("Saldo Kas dan Bank", cash, { before: balanceBefore(cashTrend), trend: cashTrend, color: WARNA[4], note: "Saldo akhir periode" }),
+        kpi("Total Aset", assets, { before: balanceBefore(assetTrend), trend: assetTrend, color: WARNA[3], note: "Saldo akhir periode" }),
+        kpi("Persediaan", stock, { before: balanceBefore(stockTrend), trend: stockTrend, color: WARNA[5], note: "Saldo akhir periode" })),
+      charts(
+        panel(`Pendapatan, pengeluaran, dan laba ${p.year}`, kolom(labels, [{ name: "Pendapatan", values: months.map((x) => x.revenue) }, { name: "Pengeluaran", values: months.map((x) => x.expense) }],
+          { name: "Laba sebelum pajak", values: months.map((x) => x.ebt) }), true),
+        panel("Sumber pendapatan", donat(revenueParts, "Sumber pendapatan")),
+        panel("Komposisi pengeluaran", donat(expenseParts, "Komposisi pengeluaran")),
+        panel(`Tren saldo kas dan bank ${p.year}`, area(labels, cashTrend, "Kas dan bank", WARNA[4])),
+        panel("Sebaran kas dan bank", donat(cashRows.map(([a, v]) => [a.name, v]), "Sebaran kas dan bank")),
+        panel("Komposisi aset", donat(assetParts, "Komposisi aset")),
+        panel("Hutang dan ekuitas", donat([["Total hutang", debt], ["Ekuitas", equity]], "Hutang dan ekuitas")),
+        panel("5 biaya operasional terbesar", batang(topCosts, WARNA[1])),
+        panel("Rasio Keuangan", el("div", { className: "ratios" }, ...ratios.map(([n, v, how]) => el("div", {}, el("span", { textContent: n }), el("b", { textContent: v }), el("small", { textContent: how })))))),
+      panel(`Pertumbuhan Kinerja (vs ${p.versus})`,
         table(["Uraian", p.label, p.versus, "Pertumbuhan", "Status"], el("tbody", {}, ...rows.map((r) => el("tr", {}, cell(r.name, "wrap"),
           cell(money(r.now), "num"), cell(money(r.before), "num"), cell(percent(r.growth), "num"),
-          el("td", {}, el("span", { className: `badge ${r.status[1]}`, textContent: r.status[0] }))))))),
-      el("div", { className: "card" }, el("h3", { textContent: "Rasio Keuangan" }),
-        table(["Rasio", "Nilai", "Cara hitung"], el("tbody", {}, ...ratios.map(([n, v, how]) => el("tr", {}, cell(n), cell(v, "num"), cell(how, "wrap")))))),
-      el("div", { className: "card" }, el("h3", { textContent: "Penjualan Minimarket dan Kantin (data kasir)" }),
-        donut(posTotal("minimarket", p.now), posTotal("kantin", p.now), "Minimarket", "Kantin")),
-      el("div", { className: "card" }, el("h3", { textContent: `Tren pendapatan (biru) dan pengeluaran (hijau) ${p.year}` }),
-        el("div", { className: "bars" }, ...months.map((x, i) => el("div", {}, bar(x.revenue, "", "Pendapatan"), bar(x.expense, "out", "Pengeluaran"), el("div", { textContent: BULAN[i] }))))),
-      el("div", { className: "card" }, el("h3", { textContent: "Kas dan bank per akhir periode" }),
-        table(["Akun", "Saldo"], el("tbody", {}, ...cashRows.map(([a, v]) => el("tr", {}, cell(`${a.id} ${a.name}`, "wrap"), cell(money(v), v < 0 ? "num bad" : "num"))))))
+          el("td", {}, el("span", { className: `badge ${r.status[1]}`, textContent: r.status[0] })))))))
     ];
   }
 
@@ -171,11 +220,15 @@ export function renderDashboard(container) {
     return [
       el("div", { className: "stats" }, card("Total penjualan", rp(total)), card("Bagi hasil koperasi", rp(share)), card("Jumlah transaksi", String(rows.length)),
         card("Rata-rata per transaksi (ATV)", rp(rows.length ? total / rows.length : 0)), card("Rata-rata per nota", rp(notes ? total / notes : 0))),
+      charts(
+        panel(mode.value === "tahun" ? "Penjualan per bulan" : "Penjualan per tanggal", salesTrend(rows, mode.value === "tahun"), true),
+        panel("Cara bayar", donat([["QRIS", toCents(sum(rows, "qris"))], ["Tunai", toCents(sum(rows, "cash"))]], "Cara bayar")),
+        panel("Bagi hasil", donat([["Bagian tenant", total - share], ["Bagian koperasi", share]], "Bagi hasil")),
+        panel("Penjualan per lokasi", donat(groupSum(rows, (t) => t.location || "Lainnya", (t) => toCents(t.total)), "Penjualan per lokasi")),
+        panel("Top 5 tenant", batang(groups.slice(0, 5).map((g) => [g.name, g.total])))),
       el("div", { className: "card" }, el("h3", { textContent: "Menurut jurnal (seluruh tenant)" }),
         table(["Uraian", "Nilai"], el("tbody", {}, ...[["Pendapatan kantin", revenue], ["HPP dan beban kantin (termasuk bagian tenant)", cogs], ["Laba kantin", revenue - cogs]]
           .map(([n, v], i) => el("tr", { className: i === 2 ? "sum" : "" }, cell(n, "wrap"), cell(money(v), "num")))))),
-      el("div", { className: "card" }, el("h3", { textContent: "Top 5 tenant" }),
-        table(["Peringkat", "Tenant", "Penjualan"], el("tbody", {}, ...groups.slice(0, 5).map((g, i) => el("tr", {}, cell(String(i + 1)), cell(g.name, "wrap"), cell(money(g.total), "num")))))),
       el("div", { className: "card" }, el("h3", { textContent: "Rincian per tenant" }),
         table(["Tenant", "Transaksi", "Nota", "Penjualan", "Bagian koperasi", "Bagian tenant"], el("tbody", {}, ...groups.map((g) => el("tr", {},
           cell(g.name, "wrap"), cell(String(g.count), "num"), cell(String(g.notes), "num"), cell(money(g.total), "num"), cell(money(g.share), "num"), cell(money(g.tenant), "num"))))))
@@ -193,6 +246,10 @@ export function renderDashboard(container) {
     return [
       el("div", { className: "stats" }, card("Penjualan (kasir)", rp(total)), card("Margin kotor (kasir)", rp(margin)), card("Persentase margin", percent(div(margin, total))),
         card("Jumlah transaksi (perkiraan pelanggan)", count.toLocaleString("id-ID")), card("Rata-rata per transaksi (ATV)", rp(count ? total / count : 0)), card("Ketahanan stok", coverage)),
+      charts(
+        panel(mode.value === "tahun" ? "Penjualan per bulan" : "Penjualan per tanggal", salesTrend(rows, mode.value === "tahun"), true),
+        panel("Cara bayar", donat([["QRIS", toCents(sum(rows, "qris"))], ["Tunai", toCents(sum(rows, "cash"))], ["EDC", toCents(sum(rows, "edc"))], ["Voucher", toCents(sum(rows, "voucher"))]], "Cara bayar")),
+        panel("Penjualan per shift", batang(groupSum(rows, (t) => t.shift || "-", (t) => toCents(t.total)), WARNA[4]))),
       el("div", { className: "card" }, el("h3", { textContent: "Menurut jurnal" }),
         table(["Uraian", "Nilai"], el("tbody", {}, ...[["Pendapatan minimarket", revenue], ["HPP minimarket", cogs], ["Laba kotor", revenue - cogs], ["Persediaan barang dagang", stock]]
           .map(([n, v], i) => el("tr", { className: i === 2 ? "sum" : "" }, cell(n, "wrap"), cell(money(v), "num")))))),

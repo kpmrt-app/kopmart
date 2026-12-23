@@ -1,5 +1,5 @@
 import { db, collection, onSnapshot, query, where } from "../db.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, pager } from "../ui.js";
 import { exportExcel, exportPdf } from "../ekspor.js";
 import { balanceAt, computeLK, movement, monthKey } from "../hitung.js";
 import { BULAN, today, money, field, cell, table, watch, pick, level4 } from "./umum.js";
@@ -27,11 +27,13 @@ export function renderLedger(container) {
   const from = el("input", { type: "month", value: today().slice(0, 7) });
   const to = el("input", { type: "month", value: today().slice(0, 7) });
   const out = el("div");
+  const pages = pager(() => draw());
   container.append(el("div", { className: "card" },
-    el("div", { className: "grid noprint" }, field("Akun", account), field("Dari bulan", from), field("Sampai bulan", to)), exportButtons(() => report), out));
+    el("div", { className: "grid noprint" }, field("Akun", account), field("Dari bulan", from), field("Sampai bulan", to)), exportButtons(() => report), out, pages.node));
 
   function draw() {
     report = null;
+    pages.node.hidden = true;
     if (!data || !account.value) return;
     if (from.value > to.value || from.value.slice(0, 4) !== to.value.slice(0, 4)) {
       return out.replaceChildren(el("p", { className: "bad", textContent: "Pilih rentang dalam satu tahun yang sama." }));
@@ -51,7 +53,7 @@ export function renderLedger(container) {
       }
     }
     const head = ["Tanggal", "Nomor", "Keterangan", "Debit", "Kredit", `Saldo (${data.coa[id].normal})`];
-    out.replaceChildren(table(head, el("tbody", {}, ...rows)));
+    out.replaceChildren(table(head, el("tbody", {}, ...pages.slice(rows))));
     const a = Number(from.value.slice(5)), b = Number(to.value.slice(5));
     report = { file: `Buku Besar ${id} ${from.value} sd ${to.value}`, report: "Buku Besar", period: `Periode ${LONG[a - 1]} s.d. ${LONG[b - 1]} ${year}`,
       sections: [{ sheet: "Buku Besar", title: `${id} ${data.coa[id].name}`, head, textColumns: 3, rows: items }] };
@@ -70,7 +72,7 @@ export function renderLedger(container) {
     if (current) account.value = current;
     draw();
   });
-  account.addEventListener("change", draw);
+  account.addEventListener("change", () => { pages.reset(); draw(); });
   from.addEventListener("change", load);
   to.addEventListener("change", load);
   load();
@@ -157,7 +159,7 @@ export function renderLK(container) {
     const section = sections[part];
     out.replaceChildren(table(section.head, el("tbody", {}, ...section.rows.map((r) =>
       el("tr", { className: r.style === "title" ? "title" : r.style ? "sum" : "acc" },
-        cell(r.cells[0]), ...r.cells.slice(1).map((v) => cell(v === null ? "" : money(v), "num"))))), "report"));
+        cell(r.cells[0]), ...r.cells.slice(1).map((v) => cell(v === null ? "" : money(v), v < 0 ? "num neg" : "num"))))), "report"));
     const check = result.check.map((v, i) => (single && i !== upto - 1 ? 0 : v));
     const bad = check.some(Boolean);
     status.className = bad ? "bad" : "";

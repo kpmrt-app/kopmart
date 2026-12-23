@@ -1,6 +1,7 @@
+import { inputAngka } from "../angka.js";
 import { db, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, switcher, pager } from "../ui.js";
 import { balanceAt, parseMutation, matchMutation } from "../hitung.js";
 import { today, money, field, cell, table, watch, pick, level4 } from "./umum.js";
 
@@ -11,15 +12,19 @@ export function renderRecon(container, profile) {
   let data = null, journals = [], cleared = new Set(), stopJournals = () => {};
   const account = el("select");
   const month = el("input", { type: "month", min: MULAI, value: today().slice(0, 7) < MULAI ? MULAI : today().slice(0, 7) });
-  const statement = el("input", { type: "number", step: "0.01" });
+  const statement = inputAngka({ negative: true });
   const paste = el("textarea", { rows: 4, placeholder: "tanggal;masuk;keluar\n23/12/2026;467.000;\n23/12/2026;;719.100" });
   const match = el("button", { type: "button", className: "ghost", textContent: "Cocokkan otomatis" });
   const save = el("button", { type: "button", textContent: "Simpan rekonsiliasi" });
   const report = el("p"), list = el("div"), totals = el("div");
   save.hidden = !canSave;
+  const pages = pager(() => draw());
+  const views = switcher([
+    ["Cocokkan baris", [el("div", { className: "card" }, list, pages.node)]],
+    ["Tempel mutasi bank", [el("div", { className: "card noprint" }, field("Tempel mutasi bank", paste), match, report)]]
+  ]);
   container.append(el("div", { className: "card" }, el("div", { className: "grid" }, field("Akun kas atau bank", account), field("Bulan", month), field("Saldo akhir rekening koran (Rp)", statement))),
-    el("div", { className: "card noprint" }, field("Tempel mutasi bank", paste), match, report),
-    el("div", { className: "card" }, totals, list, save));
+    el("div", { className: "card" }, totals, save), views.tabs, views.body);
 
   const saved = () => Object.values(data.recons).filter((r) => r.account === account.value);
 
@@ -56,7 +61,7 @@ export function renderRecon(container, profile) {
         cell(e.amount > 0 ? money(e.amount) : "", "num"), cell(e.amount < 0 ? money(-e.amount) : "", "num"));
     });
     list.replaceChildren(el("h3", { textContent: "Centang baris yang sudah ada di rekening koran" }),
-      table(["Cocok", "Tanggal", "Jurnal", "Uraian", "Masuk", "Keluar"], el("tbody", {}, ...rows)));
+      table(["Cocok", "Tanggal", "Jurnal", "Uraian", "Masuk", "Keluar"], el("tbody", {}, ...pages.slice(rows))));
     summarize();
   }
 
@@ -66,6 +71,7 @@ export function renderRecon(container, profile) {
     cleared = new Set(current?.cleared ?? []);
     statement.value = current?.statementBalance ?? "";
     report.textContent = "";
+    pages.reset();
     draw();
   }
 

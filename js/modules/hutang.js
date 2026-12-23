@@ -1,5 +1,6 @@
+import { inputAngka } from "../angka.js";
 import { api } from "../api.js";
-import { el, toast, withBusy, badgeCell, askConfirm } from "../ui.js";
+import { el, toast, withBusy, badgeCell, askConfirm, switcher, pager, modal } from "../ui.js";
 import { today, money, field, cell, table, watch, level4 } from "./umum.js";
 
 const STATUS = { pending: "Jurnal menunggu", open: "Belum lunas", paid: "Lunas", void: "Batal" };
@@ -13,13 +14,15 @@ export function renderBills(container, profile) {
 
   const kind = el("select", {}, el("option", { value: "payable", textContent: "Hutang (kita membayar)" }), el("option", { value: "receivable", textContent: "Piutang (kita menerima)" }));
   const showPaid = el("input", { type: "checkbox" });
-  const summary = el("div", { className: "stats" }), list = el("div"), payBox = el("div");
+  const summary = el("div", { className: "stats" }), list = el("div");
+  const payBox = modal(container, () => (selected = null));
+  const pages = pager(() => draw());
 
   const party = el("input", { required: true, maxLength: 120 });
   const description = el("input", { required: true, maxLength: 120 });
   const date = el("input", { type: "date", required: true, value: today(), max: today() });
   const due = el("input", { type: "date", required: true });
-  const amount = el("input", { type: "number", min: 0.01, step: "0.01", required: true });
+  const amount = inputAngka({ required: true });
   const account = el("select", { required: true }), counter = el("select");
   const noJournal = el("input", { type: "checkbox" });
   const save = el("button", { type: "submit", textContent: "Simpan" });
@@ -29,8 +32,10 @@ export function renderBills(container, profile) {
     el("label", {}, noJournal, " Tanpa jurnal (saldonya sudah ada di buku, misalnya tagihan lama)"), save);
 
   container.append(el("div", { className: "card" }, field("Jenis", kind), el("label", {}, showPaid, " Tampilkan yang lunas dan batal")),
-    summary, list, payBox);
-  if (finance) container.append(form);
+    summary);
+  const views = switcher([["Daftar tagihan", [list, pages.node]], ...(finance ? [["Catat tagihan baru", [form]]] : [])]);
+  if (finance) container.append(views.tabs);
+  container.append(views.body);
 
   const option = (a) => el("option", { value: a.id, textContent: `${a.id} ${a.name}` });
   function fillAccounts() {
@@ -45,18 +50,17 @@ export function renderBills(container, profile) {
 
   function openPay(b) {
     selected = b.id;
-    const value = el("input", { type: "number", min: 0.01, step: "0.01", value: Math.round((rest(b) - b.pending) * 100) / 100 });
+    const value = inputAngka({ value: Math.round((rest(b) - b.pending) * 100) / 100 });
     const when = el("input", { type: "date", value: today(), max: today() });
     const source = el("select", {}, ...level4(data.coa).filter((a) => a.active && a.id.startsWith("111")).map(option));
     const button = el("button", { type: "button", textContent: "Buat jurnal pembayaran" });
     button.addEventListener("click", () => withBusy(button, async () => {
       const result = await api("bill.pay", { id: b.id, date: when.value, amount: Number(value.value), source: source.value });
       toast(`${result.number} dibuat dan menunggu persetujuan.`);
-      payBox.replaceChildren();
+      payBox.close();
     }));
-    payBox.replaceChildren(el("div", { className: "card noprint" }, el("h3", { textContent: `${b.type === "payable" ? "Bayar" : "Terima"}: ${b.party}` }),
-      el("div", { className: "grid" }, field("Nilai (Rp)", value), field("Tanggal", when), field("Akun kas atau bank", source)), button));
-    payBox.scrollIntoView();
+    payBox.open(el("h3", { textContent: `${b.type === "payable" ? "Bayar" : "Terima"}: ${b.party}` }),
+      el("div", { className: "grid" }, field("Nilai (Rp)", value), field("Tanggal", when), field("Akun kas atau bank", source)), button);
   }
 
   function draw() {
@@ -83,12 +87,12 @@ export function renderBills(container, profile) {
         badgeCell(STATUS[state(b)], late ? "no" : { pending: "wait", open: "info", paid: "ok" }[state(b)], b.pending ? `Bayar menunggu Rp${rp(b.pending)}` : ""), el("td", {}, ...actions));
     });
     list.replaceChildren(el("div", { className: "card" }, rows.length
-      ? table(["Pihak", "Keterangan", "Tanggal", "Jatuh tempo", "Nilai", "Terbayar", "Sisa", "Status", ""], el("tbody", {}, ...rows))
+      ? table(["Pihak", "Keterangan", "Tanggal", "Jatuh tempo", "Nilai", "Terbayar", "Sisa", "Status", ""], el("tbody", {}, ...pages.slice(rows)))
       : el("p", { textContent: "Belum ada tagihan." })));
   }
 
-  kind.addEventListener("change", () => { type = kind.value; fillAccounts(); payBox.replaceChildren(); draw(); });
-  showPaid.addEventListener("change", draw);
+  kind.addEventListener("change", () => { type = kind.value; fillAccounts(); pages.reset(); draw(); });
+  showPaid.addEventListener("change", () => { pages.reset(); draw(); });
   date.addEventListener("change", () => (due.min = date.value));
   form.addEventListener("submit", (event) => {
     event.preventDefault();

@@ -86,7 +86,7 @@ export async function exportExcel(doc) {
         cell.value = i < text ? value ?? "" : value === null || value === undefined ? null : value / 100;
         cell.font = { name: "Calibri", size: 10, bold: r.style !== "" && r.style !== undefined, color: { argb: r.style === "title" ? "FF0B4A8B" : "FF172333" } };
         cell.alignment = { vertical: "top", indent: i === 0 ? r.indent ?? 0 : 0, wrapText: i < text };
-        if (i >= text) cell.numFmt = '#,##0;(#,##0);"-"';
+        if (i >= text) cell.numFmt = '#,##0;[Red](#,##0);"-"';
         cell.border = r.style === "total" ? { top: thin("FF9AAABD"), bottom: thin("FF9AAABD") } : { bottom: thin("FFE8EDF3") };
         if (r.style === "title") cell.fill = fill("FFEAF2FB");
         if (r.style === "total") cell.fill = fill("FFF3F6FA");
@@ -134,6 +134,7 @@ export async function exportPdf(doc) {
         if (row.style) data.cell.styles.fontStyle = "bold";
         if (row.style === "title") { data.cell.styles.fillColor = [234, 242, 251]; data.cell.styles.textColor = NAVY; }
         if (row.style === "total") data.cell.styles.fillColor = [243, 246, 250];
+        if (i >= text && Math.round(row.cells[i] / 100) < 0) data.cell.styles.textColor = [192, 0, 0];
         if (i === 0 && row.indent) data.cell.styles.cellPadding = { top: 2.6, bottom: 2.6, left: 3.5 + row.indent * 9, right: 3.5 };
       },
       didDrawPage: header

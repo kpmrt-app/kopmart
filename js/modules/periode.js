@@ -1,5 +1,6 @@
+import { inputAngka } from "../angka.js";
 import { api } from "../api.js";
-import { el, toast, withBusy, askConfirm, askText } from "../ui.js";
+import { el, toast, withBusy, askConfirm, askText, switcher } from "../ui.js";
 import { BULAN, today, field, cell, table, watch, level4 } from "./umum.js";
 
 export function renderPeriod(container, profile) {
@@ -13,10 +14,22 @@ export function renderPeriod(container, profile) {
   const save = el("button", { type: "button", textContent: "Simpan saldo awal" });
   const canSave = ["superadmin", "accounting"].includes(profile.role);
   save.hidden = !canSave;
-  container.append(
-    el("div", { className: "card" }, field("Tahun", year), el("h3", { textContent: "Status periode" }), periods),
-    el("div", { className: "card" }, el("h3", { textContent: "Saldo awal per 1 Januari" }), search, totals,
-      table(["Akun", "Debit", "Kredit"], body, "lines"), save));
+  let group = "Asset";
+  const groups = el("div", { className: "tabs" }, ...[["Asset", "Aset"], ["Liability", "Kewajiban"], ["Equity", "Ekuitas"]].map(([type, title], i) => {
+    const tab = el("button", { type: "button", textContent: title, className: i ? "ghost" : "" });
+    tab.addEventListener("click", () => {
+      group = type;
+      [...groups.children].forEach((t) => (t.className = t === tab ? "" : "ghost"));
+      filter();
+    });
+    return tab;
+  }));
+  const views = switcher([
+    ["Status periode", [el("div", { className: "card" }, el("h3", { textContent: "Status periode" }), periods)]],
+    ["Saldo awal", [el("div", { className: "card" }, el("h3", { textContent: "Saldo awal per 1 Januari" }), groups, search, totals,
+      table(["Akun", "Debit", "Kredit"], body, "lines"), save)]]
+  ]);
+  container.append(el("div", { className: "card" }, field("Tahun", year)), views.tabs, views.body);
 
   const lines = () => [...body.children].map((tr) => {
     const [d, k] = tr.querySelectorAll("input");
@@ -53,9 +66,10 @@ export function renderPeriod(container, profile) {
     const opening = data.openings[year.value]?.accounts ?? {};
     body.replaceChildren(...level4(data.coa).filter((a) => ["Asset", "Liability", "Equity"].includes(a.type)).map((a) => {
       const cents = opening[a.id] ?? 0;
-      const input = (v) => el("input", { type: "number", min: 0, step: "0.01", value: v > 0 ? v / 100 : "", disabled: !canSave });
+      const input = (v) => inputAngka({ value: v > 0 ? v / 100 : "", disabled: !canSave });
       const tr = el("tr", {}, cell(`${a.id} ${a.name}`), el("td", {}, input(cents)), el("td", {}, input(-cents)));
       tr.dataset.id = a.id;
+      tr.dataset.type = a.type;
       return tr;
     }));
     dirty = false;
@@ -65,7 +79,8 @@ export function renderPeriod(container, profile) {
 
   function filter() {
     const q = search.value.toLowerCase();
-    for (const tr of body.children) tr.hidden = !tr.firstChild.textContent.toLowerCase().includes(q);
+    // Saat mencari, semua kelompok ikut dicari.
+    for (const tr of body.children) tr.hidden = !tr.firstChild.textContent.toLowerCase().includes(q) || (!q && tr.dataset.type !== group);
   }
 
   body.addEventListener("input", () => { dirty = true; count(); });

@@ -1,6 +1,7 @@
+import { inputAngka } from "../angka.js";
 import { db, doc, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy, badgeCell, askConfirm, askText } from "../ui.js";
+import { el, toast, withBusy, badgeCell, askConfirm, askText, modal } from "../ui.js";
 import { today, money, field, cell, table, level4 } from "./umum.js";
 import { renderRecap } from "./rekap.js";
 
@@ -14,7 +15,8 @@ const ATURAN = { kantinBank: "Bank penerima QRIS kantin", konsinyasi: "Hutang Ko
 
 const rp = (n) => money(Math.round((n || 0) * 100));
 const sum = (rows, key) => rows.reduce((t, r) => t + (r[key] || 0), 0);
-const num = () => el("input", { type: "number", min: 0, step: "1", inputMode: "numeric" });
+const num = () => inputAngka();
+const jumlah = () => inputAngka({ decimals: 0 });
 const button = (text, task, ghost = false) => {
   const node = el("button", { type: "button", textContent: text, className: ghost ? "ghost" : "" });
   node.addEventListener("click", () => withBusy(node, task));
@@ -36,8 +38,8 @@ export function renderUnit(container, profile, unit) {
   const shift = el("select", {}, ...["Pagi", "Siang", "Sore"].map((s) => el("option", { textContent: s })));
   const tenant = el("select", { required: unit === "kantin" });
   const amounts = Object.fromEntries(KANAL[unit].map(([key]) => [key, num()]));
-  const extra = unit === "kantin" ? { notaQris: ["Jumlah nota QRIS", num()], notaCash: ["Jumlah nota tunai", num()] }
-    : { count: ["Jumlah transaksi", num()], margin: ["Margin (informasi)", num()] };
+  const extra = unit === "kantin" ? { notaQris: ["Jumlah nota QRIS", jumlah()], notaCash: ["Jumlah nota tunai", jumlah()] }
+    : { count: ["Jumlah transaksi", jumlah()], margin: ["Margin (informasi)", num()] };
   const note = el("input", { maxLength: 120 });
   const special = el("input", { type: "checkbox" });
   const hint = el("p");
@@ -53,8 +55,8 @@ export function renderUnit(container, profile, unit) {
 
   // ---- Daftar dan verifikasi ----
   const listDate = el("input", { type: "date", value: today() });
-  const list = el("div"), verifyBox = el("div");
-  const listCard = el("div", { className: "card" }, field("Penjualan tanggal", listDate), list, verifyBox);
+  const list = el("div"), verifyBox = modal(container);
+  const listCard = el("div", { className: "card" }, field("Penjualan tanggal", listDate), list);
   const payCard = el("div", { className: "card" });
   const ruleCard = el("div", { className: "card" });
 
@@ -153,21 +155,20 @@ export function renderUnit(container, profile, unit) {
     }
     list.replaceChildren(rows.length ? table(titles, el("tbody", {}, ...lines)) : el("p", { textContent: "Belum ada data pada tanggal ini." }),
       el("div", { className: "actions noprint" }, ...actions));
-    verifyBox.replaceChildren();
   }
 
   function openVerify(t) {
-    const inputs = Object.fromEntries(KANAL[unit].filter(([k]) => k !== "voucher").map(([key]) => [key, el("input", { type: "number", min: 0, step: "0.01", value: t[key] })]));
+    const inputs = Object.fromEntries(KANAL[unit].filter(([k]) => k !== "voucher").map(([key]) => [key, inputAngka({ value: t[key] })]));
     const reason = el("input", { maxLength: 120 });
-    verifyBox.replaceChildren(el("h3", { textContent: `Uang yang diterima: ${t.tenant || "Minimarket"} (${t.shift})` }),
+    verifyBox.open(el("h3", { textContent: `Uang yang diterima: ${t.tenant || "Minimarket"} (${t.shift})` }),
       el("div", { className: "grid" }, ...KANAL[unit].filter(([k]) => inputs[k]).map(([key, label]) => field(`${label} (laporan Rp${rp(t[key])})`, inputs[key])),
         field("Keterangan selisih", reason)),
       button("Simpan verifikasi", async () => {
         await api("trx.verify", { unit, ids: [t.id], note: reason.value,
           received: Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, Number(i.value || 0)])) });
+        verifyBox.close();
         toast("Terverifikasi.");
       }));
-    verifyBox.scrollIntoView();
   }
 
   // ---- Pembayaran tenant ----

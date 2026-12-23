@@ -1,7 +1,8 @@
+import { inputAngka } from "../angka.js";
 import { db, doc, onSnapshot } from "../db.js";
 import { api } from "../api.js";
 import { showLog } from "./riwayat.js";
-import { el, toast, withBusy, askConfirm } from "../ui.js";
+import { el, toast, withBusy, askConfirm, switcher, pager } from "../ui.js";
 import { balanceAt, depreciation } from "../hitung.js";
 import { today, money, field, cell, table, watch, pick } from "./umum.js";
 
@@ -23,7 +24,7 @@ export function renderAssets(container, profile) {
   const date = el("input", { type: "date", required: true });
   const start = el("input", { type: "month", required: true });
   const life = el("input", { type: "number", min: 1, max: 600, required: true });
-  const cost = el("input", { type: "number", min: 1, step: "0.01", required: true });
+  const cost = inputAngka({ required: true });
   const stop = el("input", { type: "month" });
   const rate = el("input", { type: "number", min: 1, max: 100, step: "0.01", placeholder: "Contoh: 25" });
   const draftBox = el("div"), logBox = el("div");
@@ -42,9 +43,12 @@ export function renderAssets(container, profile) {
     el("p", { textContent: "Untuk September 2026 ke atas. Jurnalnya menunggu persetujuan Finance Manager. Saat ini belum perlu dijalankan." }),
     field("Bulan", period), run);
 
-  container.append(el("div", { className: "card" }, field("Posisi per akhir bulan", month), list, check));
-  if (canEdit) container.append(draftBox, form, runCard);
-  container.append(logBox);
+  const pages = pager(() => draw());
+  const tabs = [["Daftar aset", [el("div", { className: "card" }, field("Posisi per akhir bulan", month), list, pages.node)]],
+    ["Pencocokan buku besar", [el("div", { className: "card" }, check)]]];
+  if (canEdit) tabs.push(["Tambah atau ubah aset", [draftBox, form]], ["Penyusutan", [runCard]]);
+  const views = switcher(tabs);
+  container.append(views.tabs, views.body);
 
   function clear() {
     editing = null; draftKey = ""; form.reset(); title.textContent = "Aset baru";
@@ -54,7 +58,7 @@ export function renderAssets(container, profile) {
     const a = data.assets[id];
     editing = id; title.textContent = `Ubah ${a.name}`;
     Object.entries({ name, group, date, start, life, cost, stop }).forEach(([key, input]) => (input.value = a[key]));
-    form.scrollIntoView();
+    views.show(2);
   }
 
   function draw() {
@@ -75,7 +79,7 @@ export function renderAssets(container, profile) {
     });
     rows.push(el("tr", { className: "sum" }, cell("TOTAL"), cell(""), cell(""), cell(""),
       cell(money(total.cost), "num"), cell(money(total.accumulated), "num"), cell(money(total.book), "num"), cell("")));
-    list.replaceChildren(table(["Aset", "Kelompok", "Perolehan", "Sudah susut", "Harga", "Akumulasi", "Nilai buku", ""], el("tbody", {}, ...rows)));
+    list.replaceChildren(table(["Aset", "Kelompok", "Perolehan", "Sudah susut", "Harga", "Akumulasi", "Nilai buku", ""], el("tbody", {}, ...pages.slice(rows.slice(0, -1)), rows.at(-1))));
 
     const [year, m] = [month.value.slice(0, 4), Number(month.value.slice(5))];
     const opening = pick(data.openings)[year] ?? {}, balances = pick(data.balances);
@@ -112,6 +116,7 @@ export function renderAssets(container, profile) {
   /** Pembelian aset dari jurnal yang disetujui, menunggu dilengkapi. */
   const stopDrafts = canEdit ? onSnapshot(doc(db, "settings", "asset_drafts"), (snapshot) => {
     const items = snapshot.data()?.items ?? [];
+    views.tabs.children[2].textContent = "Tambah atau ubah aset" + (items.length ? ` (${items.length} draf)` : "");
     draftBox.replaceChildren(...(items.length ? [el("div", { className: "card noprint" }, el("h3", { textContent: `Draf aset dari jurnal pembelian (${items.length})` }),
       table(["Tanggal", "Nama", "Kelompok", "Harga", "Jurnal", ""], el("tbody", {}, ...items.map((d) => {
         const fill = el("button", { type: "button", textContent: "Lengkapi" });
@@ -120,7 +125,6 @@ export function renderAssets(container, profile) {
           draftKey = d.key;
           Object.assign(name, { value: d.name }); group.value = d.group; date.value = d.date; start.value = d.date.slice(0, 7); cost.value = d.cost;
           title.textContent = "Aset baru dari jurnal " + d.journalNo;
-          form.scrollIntoView();
         });
         return el("tr", {}, cell(d.date), cell(d.name, "wrap"), cell(GROUPS[d.group][0]), cell(money(Math.round(d.cost * 100)), "num"), cell(d.journalNo), el("td", {}, fill));
       }))))] : []));

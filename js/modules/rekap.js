@@ -1,13 +1,13 @@
 // Rekap, nota, pencairan, dan riwayat transaksi kantin dan minimarket.
 import { db, collection, onSnapshot, query, where } from "../db.js";
-import { el, toast, withBusy, badgeCell } from "../ui.js";
+import { el, toast, withBusy, badgeCell, pager } from "../ui.js";
 import { exportExcel, exportPdf } from "../ekspor.js";
 import { notaKantin, buktiMinimarket, pencairan, pencairanPdf, pencairanExcel, tanggal } from "../cetak.js";
 import { today, money, field, cell, table, sah } from "./umum.js";
 import { showLog } from "./riwayat.js";
 
 const SHIFTS = ["Pagi", "Siang", "Sore"];
-const PER_PAGE = 50;
+const PER_PAGE = 25;
 const rp = (n) => money(Math.round((n || 0) * 100));
 const cents = (n) => Math.round((n || 0) * 100);
 const sum = (rows, key) => rows.reduce((t, r) => t + (r[key] || 0), 0);

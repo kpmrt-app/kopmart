@@ -29,12 +29,27 @@ export function renderImport(container) {
   const read = el("button", { type: "button", textContent: "Periksa berkas" });
   const preview = el("div");
   const history = el("div", { className: "card" });
+  let managers = [], waiting = {}, items = null;
   container.append(el("div", { className: "card" },
-    el("p", { textContent: 'Berkas harus memiliki sheet "Laporan Jurnal". Impor hanya menambah jurnal berstatus Disetujui, mulai September 2026. Pemeriksaan tidak menyimpan apa pun.' }),
+    el("p", { textContent: 'Berkas harus memiliki sheet "Laporan Jurnal". Impor hanya menambah jurnal, mulai September 2026, dengan status Menunggu sampai disetujui Finance Manager. Pemeriksaan tidak menyimpan apa pun.' }),
     el("div", { className: "grid" }, field("Berkas Excel", file), field("Dari bulan", from), field("Sampai bulan", to), el("div", {}, read))), preview, history);
 
   const stop = onSnapshot(collection(db, "coa"), (snapshot) => {
     coa = Object.fromEntries(snapshot.docs.map((d) => [d.id, d.data()]));
+  }, (error) => toast(error.message, true));
+
+  const stopManagers = onSnapshot(query(collection(db, "users"), where("role", "==", "manager")), (snapshot) => {
+    managers = snapshot.docs.map((d) => ({ ...d.data(), uid: d.id })).filter((u) => u.active);
+    drawRows();
+  }, (error) => toast(error.message, true));
+  // Jumlah yang masih menunggu per kali impor.
+  const stopWaiting = onSnapshot(query(collection(db, "journals"), where("status", "==", "pending")), (snapshot) => {
+    waiting = {};
+    for (const d of snapshot.docs) {
+      const batch = d.data().importBatch;
+      if (batch) waiting[batch] = (waiting[batch] ?? 0) + 1;
+    }
+    drawRows();
   }, (error) => toast(error.message, true));
 
   const accounts = () => Object.entries(coa).filter(([, a]) => a.level === 4 && a.active).sort(([a], [b]) => a.localeCompare(b));
@@ -116,7 +131,7 @@ export function renderImport(container) {
     const run = el("button", { type: "button", textContent: `Impor ${total} jurnal`, disabled: !total || unmapped.length > 0 || result.errors.length > 0 });
     const progress = el("p", { role: "status" });
     run.addEventListener("click", () => withBusy(run, async () => {
-      if (!(await askConfirm(`${total} jurnal dari ${fileName} akan langsung berstatus Disetujui dan masuk laporan. Lanjutkan?`, "Impor Excel"))) return;
+      if (!(await askConfirm(`${total} jurnal dari ${fileName} akan masuk dengan status Menunggu dan belum memengaruhi laporan sampai disetujui. Lanjutkan?`, "Impor Excel"))) return;
       const payload = ready.map((j) => ({ date: j.date, ref: j.ref, description: j.description, n: j.n,
         lines: j.lines.map((l) => ({ src: l.src, coaId: resolveCode(l.src), memo: l.memo, debit: l.debit / 100, credit: l.credit / 100 })) }));
       const batch = `impor-${Date.now()}`;
@@ -131,7 +146,7 @@ export function renderImport(container) {
           progress.textContent = `Diproses ${Math.min(i + PER_REQUEST, payload.length)} dari ${payload.length}. Jangan tutup halaman.`;
         }
         progress.textContent = `Selesai. ${made} jurnal ditambahkan, ${skip} dilewati karena sudah ada.`;
-        toast("Impor selesai.");
+        toast("Impor selesai. Jurnal menunggu persetujuan.");
       } catch (error) {
         progress.textContent = `Terhenti setelah ${made} jurnal. ${error.message} Klik impor lagi; jurnal yang sudah masuk akan dilewati.`;
         throw error;
@@ -152,25 +167,64 @@ export function renderImport(container) {
   }
 
   async function drawHistory() {
-    const items = (await api("impor.daftar")).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    items = (await api("impor.daftar")).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    drawRows();
+  }
+
+  /** Menjalankan aksi per 100 jurnal sampai habis. */
+  async function inParts(action, payload, onPart) {
+    let start = 0, left = 1;
+    while (left) {
+      const r = await api(action, { ...payload, mulai: start });
+      onPart(r);
+      start = r.berikutnya;
+      left = r.sisa;
+    }
+  }
+
+  let chosen = "";
+  function drawRows() {
+    if (!items) return;
+    const manager = el("select", {}, el("option", { value: "", textContent: "Pilih Finance Manager" }),
+      ...managers.map((u) => el("option", { value: u.uid, textContent: u.name })));
+    manager.value = chosen;
+    manager.addEventListener("change", () => (chosen = manager.value));
+
     const rows = items.map((item) => {
+      const pending = waiting[item.batch] ?? 0;
+      const approve = el("button", { type: "button", textContent: `Setujui massal (${pending})`, hidden: !pending });
+      approve.addEventListener("click", () => withBusy(approve, async () => {
+        if (busy) throw new Error("Tunggu proses impor selesai.");
+        const chosenManager = managers.find((u) => u.uid === chosen);
+        if (!chosenManager) throw new Error("Pilih Finance Manager lebih dahulu.");
+        if (!(await askConfirm(`${pending} jurnal dari ${item.file} akan berstatus "Disetujui oleh ${chosenManager.name}". Nama Anda tercatat sebagai pelaksana. Lanjutkan?`, "Setujui massal"))) return;
+        let done = 0;
+        busy = true;
+        try {
+          await inParts("impor.setujui", { batch: item.batch, manager: chosenManager.uid }, (r) => (done += r.disetujui));
+        } finally {
+          busy = false;
+        }
+        toast(`${done} jurnal disetujui atas nama ${chosenManager.name}.`);
+        await drawHistory();
+      }));
       const cancel = el("button", { type: "button", className: "ghost", textContent: "Batalkan impor", hidden: item.status !== "aktif" });
       cancel.addEventListener("click", () => withBusy(cancel, async () => {
         if (busy) throw new Error("Tunggu proses impor selesai.");
-        if (!(await askConfirm(`Batalkan ${item.jumlah} jurnal dari ${item.file}? Saldo akan dikurangi kembali.`, "Batalkan impor"))) return;
-        let start = 0, done = 0, skip = 0, left = 1;
-        while (left) {
-          const r = await api("impor.batal", { batch: item.batch, mulai: start });
-          start = r.berikutnya; done += r.dibatalkan; skip += r.dilewati; left = r.sisa;
-        }
+        if (!(await askConfirm(`Batalkan ${item.jumlah} jurnal dari ${item.file}? Saldo dari jurnal yang sudah disetujui akan dikurangi kembali.`, "Batalkan impor"))) return;
+        let done = 0, skip = 0;
+        await inParts("impor.batal", { batch: item.batch }, (r) => { done += r.dibatalkan; skip += r.dilewati; });
         toast(`${done} jurnal dibatalkan${skip ? `, ${skip} dilewati karena sudah dibalik` : ""}.`);
         await drawHistory();
       }));
-      return el("tr", {}, cell(new Date(item.at).toLocaleString("id-ID")), cell(item.file, "wrap"), cell(item.byName), cell(String(item.jumlah), "num"), cell(item.status), el("td", {}, cancel));
+      return el("tr", {}, cell(new Date(item.at).toLocaleString("id-ID")), cell(item.file, "wrap"), cell(item.byName), cell(String(item.jumlah), "num"),
+        cell(String(pending), "num"), cell(item.status), el("td", {}, approve, " ", cancel));
     });
+    const anyPending = items.some((item) => waiting[item.batch]);
     history.replaceChildren(el("h3", { textContent: "Riwayat impor" }),
-      items.length ? table(["Waktu", "Berkas", "Oleh", "Jurnal", "Status", ""], rows) : el("p", { textContent: "Belum ada impor." }));
+      anyPending ? field("Setujui massal atas nama", manager) : "",
+      items.length ? table(["Waktu", "Berkas", "Oleh", "Jurnal", "Menunggu", "Status", ""], rows) : el("p", { textContent: "Belum ada impor." }));
   }
   drawHistory().catch((error) => history.replaceChildren(el("p", { textContent: `Riwayat impor belum dapat dimuat. ${error.message}` })));
-  return stop;
+  return () => { stop(); stopManagers(); stopWaiting(); };
 }
