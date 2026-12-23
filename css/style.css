@@ -117,8 +117,8 @@ td select { min-width:150px; margin:0; }
   #pageTitle { font-size:16px; }
   #userInfo { display:none; }
   #avatar { margin-left:auto; }
-  #logoutBtn span { display:none; }
-  #logoutBtn { padding:8px 10px; }
+  #logoutBtn span, #passwordBtn span { display:none; }
+  #logoutBtn, #passwordBtn { padding:8px 10px; }
   #content { padding:12px 12px 32px; }
   .card { padding:14px; border-radius:11px; }
   .card.table-wrap { padding:12px; }
@@ -135,6 +135,17 @@ td select { min-width:150px; margin:0; }
   .tabs button { flex:1; padding:8px 10px; }
 }
 
+/* Dialog ganti kata sandi */
+.password-dialog { width:min(380px, calc(100vw - 32px)); border:0; border-radius:14px; padding:22px; box-shadow:0 20px 60px rgba(0,0,0,.25); }
+.password-dialog::backdrop { background:rgba(7,30,55,.45); }
+.password-dialog form { display:grid; gap:12px; }
+.password-dialog h2 { margin:0; }
+.password-dialog label { display:grid; gap:5px; }
+.password-dialog .show-password { display:flex; align-items:center; gap:8px; }
+.password-dialog .show-password input { width:auto; }
+.dialog-error { margin:0; color:var(--red); font-weight:600; }
+.dialog-error:empty { display:none; }
+.dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
 @media print {
   html, body, #appView, main, #content { display:block; height:auto; overflow:visible; }
   #sidebar, header, .noprint, button { display:none !important; }

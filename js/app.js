@@ -1,6 +1,7 @@
 import { db, doc, onSnapshot } from "./db.js";
 import { login, logout, watchAuth } from "./auth.js";
 import { el, toast, withBusy } from "./ui.js";
+import { openPasswordDialog } from "./sandi.js";
 import { MENU, ROLES } from "./menu.js";
 import { renderUsers } from "./modules/pengaturan.js";
 import { renderMaster } from "./modules/master.js";
@@ -100,6 +101,7 @@ $("loginForm").addEventListener("submit", (event) => {
   });
 });
 $("logoutBtn").addEventListener("click", logout);
+$("passwordBtn").addEventListener("click", openPasswordDialog);
 $("menuToggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
 $("backdrop").addEventListener("click", () => $("sidebar").classList.remove("open"));
 $("menu").addEventListener("click", (event) => { if (event.target.closest("a")) $("sidebar").classList.remove("open"); });
