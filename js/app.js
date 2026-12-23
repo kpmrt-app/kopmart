@@ -2,6 +2,7 @@ import { db, doc, onSnapshot } from "./db.js";
 import { login, logout, watchAuth } from "./auth.js";
 import { el, toast, withBusy } from "./ui.js";
 import { openPasswordDialog } from "./sandi.js";
+import "./validasi.js";
 import { MENU, ROLES } from "./menu.js";
 import { renderUsers } from "./modules/pengaturan.js";
 import { renderMaster } from "./modules/master.js";
@@ -89,7 +90,7 @@ watchAuth((user) => {
     profile = { uid: user.uid, ...data };
     $("userInfo").replaceChildren(el("b", { textContent: data.name }), ROLES[data.role]);
     $("avatar").textContent = data.name.trim().slice(0, 1).toUpperCase();
-    $("avatar").title = `${data.name} (${ROLES[data.role]})`;
+    $("avatar").dataset.tip = `${data.name} (${ROLES[data.role]})`;
     show("app");
     route();
   }, () => { toast("Akses ditolak.", true); logout(); });

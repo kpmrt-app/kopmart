@@ -158,6 +158,10 @@ td select { min-width:150px; margin:0; }
 .dialog-error { margin:0; color:var(--red); font-weight:600; }
 .dialog-error:empty { display:none; }
 .dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
+/* Pesan isian dan keterangan sorot (pengganti milik browser) */
+.field-error { display:block; margin-top:4px; color:var(--red); font-size:12px; font-weight:600; white-space:normal; }
+[aria-invalid="true"] { border-color:var(--red) !important; }
+#tip { position:fixed; z-index:60; max-width:260px; padding:6px 10px; border-radius:8px; background:var(--ink); color:#fff; font-size:12px; font-weight:600; pointer-events:none; }
 @media print {
   html, body, #appView, main, #content { display:block; height:auto; overflow:visible; }
   #sidebar, header, .noprint, button { display:none !important; }

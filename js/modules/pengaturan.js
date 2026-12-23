@@ -13,7 +13,7 @@ const field = (label, input) => el("label", {}, label, input);
 
 export function renderUsers(container, profile) {
   const form = el("form", { className: "card grid" },
-    field("Username", el("input", { name: "username", required: true, pattern: "[a-z0-9._\\-]{3,30}", title: "3 sampai 30 karakter: huruf kecil, angka, titik, garis" })),
+    field("Username", el("input", { name: "username", required: true, pattern: "[a-z0-9._\\-]{3,30}" })),
     field("Nama lengkap", el("input", { name: "fullname", required: true })),
     field("Kata sandi awal", el("input", { name: "password", type: "password", required: true, minLength: 8 })),
     field("Peran", roleSelect("accounting")),
@@ -29,6 +29,7 @@ export function renderUsers(container, profile) {
     });
   });
 
+  form.elements.username.dataset.hint = "3 sampai 30 karakter: huruf kecil, angka, titik, garis.";
   const body = el("tbody");
   const head = el("tr", {}, ...["Username", "Nama", "Peran", "Status", "Aksi"].map((t) => el("th", { textContent: t })));
   container.append(form, el("div", { className: "card" }, el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), body))));

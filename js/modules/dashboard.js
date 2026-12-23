@@ -139,7 +139,11 @@ export function renderDashboard(container) {
     };
     const months = Array.from({ length: p.m }, (_, i) => figures([monthKey(p.year, i + 1)]));
     const max = Math.max(1, ...months.flatMap((x) => [x.revenue, x.expense]));
-    const bar = (value, className, label) => el("span", { className, title: `${label} ${rp(value)}`, style: `height:${Math.max(0, (value / max) * 140)}px` });
+    const bar = (value, className, label) => {
+      const node = el("span", { className, style: `height:${Math.max(0, (value / max) * 140)}px` });
+      node.dataset.tip = `${label} ${rp(value)}`;
+      return node;
+    };
     const cashRows = level4(data.coa).filter((a) => a.id.startsWith("111")).map((a) => [a, balanceAt(opening, balances, p.year, p.m, a.id)]).filter(([, v]) => v);
     return [
       el("div", { className: "actions noprint" }, download("Unduh PDF", exportPdf), download("Unduh Excel", exportExcel)),
