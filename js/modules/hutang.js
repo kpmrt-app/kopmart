@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, badgeCell } from "../ui.js";
 import { today, money, field, cell, table, watch, level4 } from "./umum.js";
 
 const STATUS = { pending: "Jurnal menunggu", open: "Belum lunas", paid: "Lunas", void: "Batal" };
@@ -27,8 +27,6 @@ export function renderBills(container, profile) {
     el("div", { className: "grid" }, field("Nama pihak", party), field("Keterangan", description), field("Tanggal", date), field("Jatuh tempo", due),
       field("Nilai (Rp)", amount), field("Akun hutang atau piutang", account), field("Akun lawan", counter)),
     el("label", {}, noJournal, " Tanpa jurnal (saldonya sudah ada di buku, misalnya tagihan lama)"), save);
-  noJournal.style.display = "inline"; noJournal.style.width = "auto";
-  showPaid.style.display = "inline"; showPaid.style.width = "auto";
 
   container.append(el("div", { className: "card" }, field("Jenis", kind), el("label", {}, showPaid, " Tampilkan yang lunas dan batal")),
     summary, list, payBox);
@@ -82,7 +80,7 @@ export function renderBills(container, profile) {
       const late = state(b) === "open" && age(b.due) > 0;
       return el("tr", {}, cell(b.party, "wrap"), cell(b.description, "wrap"), cell(b.date), cell(b.due, late ? "bad" : ""),
         cell(rp(b.amount), "num"), cell(rp(b.paid), "num"), cell(rp(rest(b)), "num"),
-        cell(STATUS[state(b)] + (b.pending ? ` (bayar menunggu Rp${rp(b.pending)})` : ""), "wrap"), el("td", {}, ...actions));
+        badgeCell(STATUS[state(b)], late ? "no" : { pending: "wait", open: "info", paid: "ok" }[state(b)], b.pending ? `Bayar menunggu Rp${rp(b.pending)}` : ""), el("td", {}, ...actions));
     });
     list.replaceChildren(el("div", { className: "card" }, rows.length
       ? table(["Pihak", "Keterangan", "Tanggal", "Jatuh tempo", "Nilai", "Terbayar", "Sisa", "Status", ""], el("tbody", {}, ...rows))

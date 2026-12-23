@@ -14,6 +14,23 @@ import { renderBills } from "./modules/hutang.js";
 import { renderRecon } from "./modules/rekon.js";
 
 const $ = (id) => document.getElementById(id);
+const ICONS = {
+  dashboard: "M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z", persetujuan: "M9 12l2 2 4-5M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  "jurnal-input": "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z", "jurnal-daftar": "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  kantin: "M4 3v7a3 3 0 0 0 6 0V3M7 3v18M17 21V3c-2 1-3 4-3 8h3", minimarket: "M3 4h2l2.5 11h11L21 7H6M9 20h.01M18 20h.01",
+  "hutang-piutang": "M3 6h18v12H3zM3 10h18M7 15h4", rekonsiliasi: "M4 8h14l-3-3M20 16H6l3 3", aset: "M3 21h18M5 21V5l8-2v18M13 9h6v12M9 8h.01M9 12h.01M9 16h.01",
+  "buku-besar": "M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z", "neraca-saldo": "M12 3v18M7 21h10M4 7h16M4 7l-3 6h6zM20 7l-3 6h6z",
+  "lk-konsol": "M4 20V4M4 20h16M8 16v-5M12 16V7M16 16v-8", periode: "M5 5h14v16H5zM5 10h14M9 3v4M15 3v4", master: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",
+  users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 0 0 0-6M22 20c0-3-2-5-4-5"
+};
+const icon = (id) => {
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  Object.entries({ width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
+    .forEach(([key, value]) => svg.setAttribute(key, value));
+  path.setAttribute("d", ICONS[id] ?? "");
+  svg.append(path);
+  return svg;
+};
 let profile = null;
 let stopProfile = () => {};
 let stopPage = () => {};
@@ -34,10 +51,11 @@ function route() {
   let group = "";
   for (const item of allowed) {
     if (item.group !== group) menu.append(el("h3", { textContent: (group = item.group) }));
-    menu.append(el("a", { href: "#" + item.id, textContent: item.title, className: item === page ? "active" : "" }));
+    menu.append(el("a", { href: "#" + item.id, className: item === page ? "active" : "" }, icon(item.id), item.title));
   }
   $("pageTitle").textContent = page.title;
   $("content").replaceChildren();
+  $("content").scrollTop = 0;
   $("sidebar").classList.remove("open");
   if (page.id === "users") stopPage = renderUsers($("content"), profile);
   else if (page.id === "master") stopPage = renderMaster($("content"));
@@ -65,7 +83,9 @@ watchAuth((user) => {
     const data = snapshot.data();
     if (!data || !data.active) { toast("Akun tidak aktif atau belum terdaftar.", true); return logout(); }
     profile = { uid: user.uid, ...data };
-    $("userInfo").textContent = `${data.name} (${ROLES[data.role]})`;
+    $("userInfo").replaceChildren(el("b", { textContent: data.name }), ROLES[data.role]);
+    $("avatar").textContent = data.name.trim().slice(0, 1).toUpperCase();
+    $("avatar").title = `${data.name} (${ROLES[data.role]})`;
     show("app");
     route();
   }, () => { toast("Akses ditolak.", true); logout(); });
@@ -81,5 +101,7 @@ $("loginForm").addEventListener("submit", (event) => {
 });
 $("logoutBtn").addEventListener("click", logout);
 $("menuToggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+$("backdrop").addEventListener("click", () => $("sidebar").classList.remove("open"));
+$("menu").addEventListener("click", (event) => { if (event.target.closest("a")) $("sidebar").classList.remove("open"); });
 window.addEventListener("hashchange", route);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

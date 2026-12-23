@@ -2,20 +2,21 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>KopMart e-Journal</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#00467a">
+  <meta name="theme-color" content="#072f5a">
   <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
   <p id="loading" class="center">Memuat...</p>
 
-  <section id="loginView" class="center" hidden>
+  <section id="loginView" hidden>
     <form id="loginForm" class="card login">
-      <h1>KopMart e-Journal</h1>
-      <label>Username <input name="username" autocomplete="username" required></label>
+      <img src="logo.png" alt="KopMart">
+      <h1>Sistem Akuntansi CV Kopmart</h1>
+      <label>Username <input name="username" autocomplete="username" autocapitalize="none" required></label>
       <label>Kata sandi <input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Masuk</button>
     </form>
@@ -23,15 +24,17 @@
 
   <div id="appView" hidden>
     <aside id="sidebar">
-      <h2>KopMart</h2>
+      <div class="brand"><img src="logo.png" alt="KopMart"></div>
       <nav id="menu"></nav>
     </aside>
+    <div id="backdrop"></div>
     <main>
       <header>
-        <button id="menuToggle" type="button" aria-label="Buka menu">☰</button>
+        <button id="menuToggle" type="button" aria-label="Buka menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <strong id="pageTitle"></strong>
         <span id="userInfo"></span>
-        <button id="logoutBtn" type="button">Keluar</button>
+        <span id="avatar" aria-hidden="true"></span>
+        <button id="logoutBtn" type="button" class="ghost" aria-label="Keluar"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span>Keluar</span></button>
       </header>
       <div id="content"></div>
     </main>

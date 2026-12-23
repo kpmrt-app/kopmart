@@ -54,7 +54,7 @@ export function renderMaster(container) {
       row: (t) => [t.name, t.location, t.accountNo, t.category, t.active ? "Aktif" : "Nonaktif"],
       fields: () => [
         ["Nama tenant", input("name", true)],
-        ["Lokasi", select("location", ["Masjid", "Hangar 2", "Hangar 4", "Engine", "Pojok Kopi"].map((v) => [v, v]))],
+        ["Lokasi", select("location", ["Masjid", "Hangar 2", "Hangar 4", "Engine Shop", "Warmindo"].map((v) => [v, v]))],
         ["Rekening", input("accountNo")],
         ["Kategori", select("category", [["Kantin", "Kantin"], ["Pesanan", "Pesanan / Special Project"]])],
         ["Status", statusSelect()]
@@ -128,7 +128,7 @@ export function renderMaster(container) {
     };
 
     const head = el("tr", {}, ...[...page.head, "Aksi"].map((t) => el("th", { textContent: t })));
-    view.replaceChildren(form, el("div", { className: "card table-wrap" }, search, el("table", {}, el("thead", {}, head), body)));
+    view.replaceChildren(form, el("div", { className: "card" }, field("Cari", search), el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), body))));
     buildForm(null);
     draw();
   }

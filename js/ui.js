@@ -21,3 +21,6 @@ export async function withBusy(button, task) {
   catch (error) { toast(error.message, true); }
   finally { button.disabled = false; }
 }
+
+export const badge = (text, tone = "") => el("span", { className: `badge ${tone}`, textContent: text });
+export const badgeCell = (text, tone, note = "") => el("td", {}, badge(text, tone), note ? el("div", { textContent: note }) : "");

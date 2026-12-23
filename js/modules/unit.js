@@ -1,6 +1,6 @@
 import { db, doc, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, badgeCell } from "../ui.js";
 import { today, money, field, cell, table, level4 } from "./umum.js";
 
 const STATUS = { input: "Menunggu verifikasi", verified: "Terverifikasi", journaled: "Sudah dijurnal", rejected: "Dikembalikan", cancelled: "Dibatalkan" };
@@ -117,9 +117,8 @@ export function renderUnit(container, profile, unit) {
           if (reason) await api("trx.reject", { unit, id: t.id, note: reason });
         }, true));
       }
-      const state = STATUS[t.status] + (t.journalNo ? ` ${t.journalNo}` : "") + (t.verifyNote ? ` (${t.verifyNote})` : "");
       return el("tr", {}, el("td", {}, box), cell(t.shift), cell(unit === "kantin" ? t.tenant : t.cashierName, "wrap"),
-        ...KANAL[unit].map(([key]) => cell(rp(t[key]), "num")), cell(rp(t.total), "num"), cell(state, "wrap"), el("td", {}, ...actions));
+        ...KANAL[unit].map(([key]) => cell(rp(t[key]), "num")), cell(rp(t.total), "num"), badgeCell(STATUS[t.status], { input: "wait", verified: "info", journaled: "ok", rejected: "no" }[t.status], [t.journalNo, t.verifyNote].filter(Boolean).join(" | ")), el("td", {}, ...actions));
     });
     if (rows.length) {
       lines.push(el("tr", { className: "sum" }, cell(""), cell("TOTAL"), cell(""),
@@ -144,7 +143,7 @@ export function renderUnit(container, profile, unit) {
       }));
     }
     list.replaceChildren(rows.length ? table(titles, el("tbody", {}, ...lines)) : el("p", { textContent: "Belum ada data pada tanggal ini." }),
-      el("p", { className: "noprint" }, ...actions));
+      el("div", { className: "actions noprint" }, ...actions));
     verifyBox.replaceChildren();
   }
 

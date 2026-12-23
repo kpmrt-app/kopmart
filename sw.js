@@ -1,5 +1,5 @@
 // Jaringan lebih dulu agar versi terbaru selalu dipakai; cache hanya cadangan untuk tampilan.
-const CACHE = "kopmart-v1";
+const CACHE = "kopmart-v2";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", (event) => {

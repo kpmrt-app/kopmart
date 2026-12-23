@@ -31,7 +31,7 @@ export function renderUsers(container, profile) {
 
   const body = el("tbody");
   const head = el("tr", {}, ...["Username", "Nama", "Peran", "Status", "Aksi"].map((t) => el("th", { textContent: t })));
-  container.append(form, el("div", { className: "card table-wrap" }, el("table", {}, el("thead", {}, head), body)));
+  container.append(form, el("div", { className: "card" }, el("div", { className: "table-wrap" }, el("table", {}, el("thead", {}, head), body))));
 
   const update = (button, data) => withBusy(button, async () => {
     await api("user.update", data);

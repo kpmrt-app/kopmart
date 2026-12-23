@@ -1,6 +1,6 @@
 import { db, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, badgeCell } from "../ui.js";
 
 const STATUS = { pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak", cancelled: "Dibatalkan" };
 const money = (n) => Number(n || 0).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -133,7 +133,7 @@ export function renderJournalList(container, profile, pendingOnly) {
       const open = el("button", { type: "button", className: "ghost", textContent: "Lihat" });
       open.addEventListener("click", () => { selected = j.id; drawDetail(); detail.scrollIntoView(); });
       return el("tr", {}, cell(j.date), cell(j.number), cell(j.description, "wrap"), cell(j.createdByName),
-        cell(money(j.total), "num"), cell(STATUS[j.status]), el("td", {}, open));
+        cell(money(j.total), "num"), badgeCell(STATUS[j.status], { pending: "wait", approved: "ok", rejected: "no" }[j.status]), el("td", {}, open));
     }));
     drawDetail();
   }

@@ -35,7 +35,7 @@ export function renderDashboard(container) {
         card("Kantin menunggu verifikasi", String(input.kantin.length), "#kantin"),
         card("Minimarket menunggu verifikasi", String(input.minimarket.length), "#minimarket"),
         card("Tagihan lewat jatuh tempo", String(overdue.length), "#hutang-piutang")),
-      el("div", { className: "card" }, el("h3", { textContent: `Pendapatan (biru) dan beban (jingga) ${year}` }),
+      el("div", { className: "card" }, el("h3", { textContent: `Pendapatan (biru) dan beban (hijau) ${year}` }),
         el("div", { className: "bars" }, ...months.map((x) => el("div", {}, bar(x.in, "", "Pendapatan"), bar(x.out, "out", "Beban"), el("div", { textContent: BULAN[x.i - 1] }))))),
       el("div", { className: "card" }, el("h3", { textContent: `Kas dan bank per ${monthKey(year, m)}` }),
         table(["Akun", "Saldo"], el("tbody", {}, ...cash.map(([a, v]) => el("tr", {}, cell(`${a.id} ${a.name}`, "wrap"), cell(money(v), v < 0 ? "num bad" : "num")))))));
