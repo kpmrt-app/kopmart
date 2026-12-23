@@ -6,4 +6,4 @@ import { firebaseConfig } from "./config.js";
 const firebaseApp = initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
 export const db = getFirestore(firebaseApp);
-export { doc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+export { doc, collection, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";

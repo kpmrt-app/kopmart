@@ -26,6 +26,11 @@ th, td { text-align:left; padding:8px; border-bottom:1px solid var(--garis); whi
 #toast { position:fixed; right:16px; bottom:16px; max-width:360px; padding:12px 16px; border-radius:8px; color:#fff; background:var(--aksen); }
 #toast.error { background:#c0392b; }
 #menuToggle { display:none; }
+td.num, th.num { text-align:right; }
+.lines input { min-width:120px; margin:0; }
+.lines input.akun { min-width:280px; }
+.bad { color:#c0392b; font-weight:700; }
+textarea, .wrap { white-space:normal; }
 .tabs { display:flex; gap:8px; margin-bottom:12px; }
 td.l2 { padding-left:24px; } td.l3 { padding-left:40px; } td.l4 { padding-left:56px; }
 @media (max-width:760px) {
