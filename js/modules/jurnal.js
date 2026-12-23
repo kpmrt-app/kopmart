@@ -165,7 +165,7 @@ export function renderJournalList(container, profile, pendingOnly) {
       }, true));
     }
     if (["pending", "rejected"].includes(j.status) && maker) {
-      if (!j.reversalOf) buttons.push(action("Revisi", async () => { draft = j; location.hash = "jurnal-input"; }, true));
+      if (!j.reversalOf && j.source !== "depreciation") buttons.push(action("Revisi", async () => { draft = j; location.hash = "jurnal-input"; }, true));
       buttons.push(action("Batalkan", async () => {
         if (!confirm(`Batalkan ${j.number}?`)) return;
         await api("journal.cancel", { id: j.id });

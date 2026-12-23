@@ -13,6 +13,17 @@ export const balanceAt = (opening, balances, year, m, id) => {
   return total;
 };
 
+const monthNo = (p) => Number(p.slice(0, 4)) * 12 + Number(p.slice(5, 7)) - 1;
+
+/** Harus sama dengan accumulated_ di Aset.gs. */
+export function depreciation(asset, period) {
+  const end = asset.stop && asset.stop < period ? asset.stop : period;
+  const used = Math.max(0, Math.min(asset.life, monthNo(end) - monthNo(asset.start) + 1));
+  const cost = period >= asset.date.slice(0, 7) ? Math.round(asset.cost * 100) : 0;
+  const accumulated = cost ? Math.round((cost * used) / asset.life) : 0;
+  return { used, cost, accumulated, book: cost - accumulated };
+}
+
 const BS = ["Asset", "Liability", "Equity"];
 
 export function computeLK(layout, accounts, opening, balances, year, upto) {

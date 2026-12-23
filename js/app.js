@@ -7,6 +7,7 @@ import { renderMaster } from "./modules/master.js";
 import { renderJournalForm, renderJournalList } from "./modules/jurnal.js";
 import { renderLedger, renderTrial, renderLK } from "./modules/laporan.js";
 import { renderPeriod } from "./modules/periode.js";
+import { renderAssets } from "./modules/aset.js";
 
 const $ = (id) => document.getElementById(id);
 let profile = null;
@@ -43,6 +44,7 @@ function route() {
   else if (page.id === "neraca-saldo") stopPage = renderTrial($("content"));
   else if (page.id === "lk-konsol") stopPage = renderLK($("content"));
   else if (page.id === "periode") stopPage = renderPeriod($("content"), profile);
+  else if (page.id === "aset") stopPage = renderAssets($("content"), profile);
   else $("content").append(el("div", { className: "card", textContent: `Modul ini kita bangun pada Tahap ${page.stage}.` }));
 }
 
