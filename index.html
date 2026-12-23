@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KopMart e-Journal</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <p id="loading" class="center">Memuat...</p>
+
+  <section id="loginView" class="center" hidden>
+    <form id="loginForm" class="card login">
+      <h1>KopMart e-Journal</h1>
+      <label>Username <input name="username" autocomplete="username" required></label>
+      <label>Kata sandi <input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Masuk</button>
+    </form>
+  </section>
+
+  <div id="appView" hidden>
+    <aside id="sidebar">
+      <h2>KopMart</h2>
+      <nav id="menu"></nav>
+    </aside>
+    <main>
+      <header>
+        <button id="menuToggle" type="button" aria-label="Buka menu">☰</button>
+        <strong id="pageTitle"></strong>
+        <span id="userInfo"></span>
+        <button id="logoutBtn" type="button">Keluar</button>
+      </header>
+      <div id="content"></div>
+    </main>
+  </div>
+
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

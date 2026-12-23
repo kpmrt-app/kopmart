@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function aktif() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && me().active == true;
+    }
+
+    match /users/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow get, list: if aktif() && me().role == 'superadmin';
+      allow write: if false;
+    }
+    // Semua penulisan hanya lewat Apps Script. Koleksi lain dibuka bertahap.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,62 @@
+import { db, doc, onSnapshot } from "./db.js";
+import { login, logout, watchAuth } from "./auth.js";
+import { el, toast, withBusy } from "./ui.js";
+import { MENU, ROLES } from "./menu.js";
+import { renderUsers } from "./modules/pengaturan.js";
+
+const $ = (id) => document.getElementById(id);
+let profile = null;
+let stopProfile = () => {};
+let stopPage = () => {};
+
+function show(view) {
+  $("loading").hidden = view !== "loading";
+  $("loginView").hidden = view !== "login";
+  $("appView").hidden = view !== "app";
+}
+
+function route() {
+  if (!profile) return;
+  stopPage(); stopPage = () => {};
+  const allowed = MENU.filter((m) => m.roles.includes(profile.role));
+  const page = allowed.find((m) => "#" + m.id === location.hash) || allowed[0];
+  const menu = $("menu");
+  menu.replaceChildren();
+  let group = "";
+  for (const item of allowed) {
+    if (item.group !== group) menu.append(el("h3", { textContent: (group = item.group) }));
+    menu.append(el("a", { href: "#" + item.id, textContent: item.title, className: item === page ? "active" : "" }));
+  }
+  $("pageTitle").textContent = page.title;
+  $("content").replaceChildren();
+  $("sidebar").classList.remove("open");
+  if (page.id === "users") stopPage = renderUsers($("content"), profile);
+  else $("content").append(el("div", { className: "card", textContent: `Modul ini kita bangun pada Tahap ${page.stage}.` }));
+}
+
+watchAuth((user) => {
+  stopProfile(); stopPage(); stopPage = () => {};
+  profile = null;
+  if (!user) { $("content").replaceChildren(); return show("login"); }
+  // Memantau profil: perubahan peran atau penonaktifan langsung berlaku.
+  stopProfile = onSnapshot(doc(db, "users", user.uid), (snapshot) => {
+    const data = snapshot.data();
+    if (!data || !data.active) { toast("Akun tidak aktif atau belum terdaftar.", true); return logout(); }
+    profile = { uid: user.uid, ...data };
+    $("userInfo").textContent = `${data.name} (${ROLES[data.role]})`;
+    show("app");
+    route();
+  }, () => { toast("Akses ditolak.", true); logout(); });
+});
+
+$("loginForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const { username, password } = event.target.elements;
+  withBusy(event.submitter, async () => {
+    try { await login(username.value, password.value); event.target.reset(); }
+    catch { throw new Error("Username atau kata sandi salah, atau koneksi bermasalah."); }
+  });
+});
+$("logoutBtn").addEventListener("click", logout);
+$("menuToggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
+window.addEventListener("hashchange", route);
