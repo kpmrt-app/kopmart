@@ -30,6 +30,10 @@ td.num, th.num { text-align:right; }
 .lines input { min-width:120px; margin:0; }
 .lines input.akun { min-width:280px; }
 .bad { color:#c0392b; font-weight:700; }
+.report th:first-child, .report td:first-child { position:sticky; left:0; background:#fff; white-space:nowrap; }
+.report tr.sum td, .report tr.title td { font-weight:700; }
+.report tr.acc td:first-child { padding-left:28px; }
+@media print { #sidebar, header, .noprint, button { display:none !important; } .table-wrap { overflow:visible; } .report { font-size:8px; } }
 textarea, .wrap { white-space:normal; }
 .tabs { display:flex; gap:8px; margin-bottom:12px; }
 td.l2 { padding-left:24px; } td.l3 { padding-left:40px; } td.l4 { padding-left:56px; }
