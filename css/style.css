@@ -110,9 +110,8 @@ td select { min-width:150px; margin:0; }
 
 /* Desktop dengan mouse: sidebar menyusut menjadi ikon dan melebar saat disorot atau dipakai lewat keyboard. */
 @media (min-width:901px) and (hover:hover) {
-  #appView { padding-left:65px; }
-  #sidebar { position:fixed; z-index:30; top:0; bottom:0; left:0; width:65px; overflow:hidden; transition:width .2s ease, box-shadow .2s ease; }
-  #sidebar:hover, #sidebar:has(:focus-visible) { width:252px; box-shadow:0 0 32px rgba(0,20,45,.18); }
+  #sidebar { width:65px; overflow:hidden; transition:width .2s ease; }
+  #sidebar:hover, #sidebar:has(:focus-visible) { width:252px; }
   .brand img { width:170px; max-width:none; clip-path:inset(0 83.6% 27% 0); transition:clip-path .2s ease; }
   #menu { overflow-x:hidden; scrollbar-width:none; }
   #menu a, #menu h3 { white-space:nowrap; overflow:hidden; }
