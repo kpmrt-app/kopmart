@@ -1,5 +1,6 @@
 import { auth } from "./db.js";
 import { API_URL } from "./config.js";
+import { toast } from "./ui.js";
 
 // Content-Type text/plain menghindari preflight CORS yang tidak didukung Apps Script.
 export async function api(action, data = {}) {
@@ -11,5 +12,6 @@ export async function api(action, data = {}) {
   });
   const result = await response.json();
   if (!result.ok) throw new Error(result.message);
+  if (result.data?.peringatan) toast(result.data.peringatan, true);
   return result.data;
 }

@@ -35,6 +35,8 @@ const icon = (id) => {
   svg.append(path);
   return svg;
 };
+/** Halaman pertama per peran. Dashboard sengaja tidak menjadi halaman awal agar datanya hanya dibaca saat menunya dibuka. */
+const AWAL = { superadmin: "jurnal-input", accounting: "jurnal-input", manager: "jurnal-daftar", auditor: "jurnal-daftar", kasir_kantin: "kantin", kasir_minimarket: "minimarket" };
 let profile = null;
 let stopProfile = () => {};
 let stopPage = () => {};
@@ -49,7 +51,7 @@ function route() {
   if (!profile) return;
   stopPage(); stopPage = () => {};
   const allowed = MENU.filter((m) => m.roles.includes(profile.role));
-  const page = allowed.find((m) => "#" + m.id === location.hash) || allowed[0];
+  const page = allowed.find((m) => "#" + m.id === location.hash) || allowed.find((m) => m.id === AWAL[profile.role]) || allowed[0];
   const menu = $("menu");
   menu.replaceChildren();
   let group = "";

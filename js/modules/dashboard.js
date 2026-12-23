@@ -1,4 +1,4 @@
-import { db, collection, onSnapshot, query, where } from "../db.js";
+import { db, doc, collection, onSnapshot, query, where, getCountFromServer } from "../db.js";
 import { el, toast } from "../ui.js";
 import { exportExcel, exportPdf } from "../ekspor.js";
 import { balanceAt, movement, monthKey } from "../hitung.js";
@@ -68,7 +68,7 @@ function ranking(rows, keyOf) {
   for (const t of rows) {
     const g = map.get(keyOf(t)) ?? { name: keyOf(t) || "-", total: 0, count: 0, share: 0, tenant: 0, notes: 0, margin: 0 };
     g.total += toCents(t.total);
-    g.count += 1;
+    g.count += t.n ?? 1;
     g.tenant += toCents(t.tenantShare ?? Math.round((t.total || 0) * (100 - (t.sharePct ?? 15))) / 100);
     g.notes += (t.notaQris || 0) + (t.notaCash || 0);
     g.margin += toCents(t.margin);
@@ -80,7 +80,7 @@ function ranking(rows, keyOf) {
 }
 
 export function renderDashboard(container) {
-  let data = null, pending = [], input = { kantin: [], minimarket: [] }, bills = [];
+  let data = null, waiting = { jurnal: "-", kantin: "-", minimarket: "-" }, bills = [], ready = true;
   let trx = { kantin: [], minimarket: [] }, tab = "keuangan", stopTrx = [], loaded = "";
   const mode = el("select", {}, option("bulan", "Bulanan"), option("tahun", "Tahunan (Januari s.d. bulan)"));
   const month = el("input", { type: "month" });
@@ -96,7 +96,8 @@ export function renderDashboard(container) {
     return node;
   }));
   const todo = el("div", { className: "stats" }), body = el("div");
-  container.append(todo, tabs, el("div", { className: "card noprint" }, el("div", { className: "grid" },
+  const notice = el("p", { className: "card", hidden: true, textContent: "Ringkasan penjualan belum dibuat. Jalankan bangunRingkasan di Apps Script, dan pastikan aturan Firestore terbaru sudah dipublikasikan." });
+  container.append(todo, notice, tabs, el("div", { className: "card noprint" }, el("div", { className: "grid" },
     field("Tampilan", mode), field("Bulan", month), tenantField, cashierField)), body);
 
   /** Periode berjalan dan pembandingnya: bulan sebelumnya, atau tahun sebelumnya pada tampilan tahunan. */
@@ -216,10 +217,11 @@ export function renderDashboard(container) {
     const rows = trx.kantin.filter((t) => sah(t) && p.now.includes(t.period) && (!tenant.value || t.tenantId === tenant.value) && (!cashier.value || t.cashierName === cashier.value));
     const total = toCents(sum(rows, "total")), groups = ranking(rows, (t) => t.tenant), notes = groups.reduce((s, g) => s + g.notes, 0);
     const share = groups.reduce((s, g) => s + g.share, 0);
+    const records = groups.reduce((s, g) => s + g.count, 0);
     const revenue = -flow(p.now, (a) => KT_REV.includes(a.id)) || 0, cogs = flow(p.now, (a) => KT_COGS.includes(a.id));
     return [
-      el("div", { className: "stats" }, card("Total penjualan", rp(total)), card("Bagi hasil koperasi", rp(share)), card("Jumlah transaksi", String(rows.length)),
-        card("Rata-rata per transaksi (ATV)", rp(rows.length ? total / rows.length : 0)), card("Rata-rata per nota", rp(notes ? total / notes : 0))),
+      el("div", { className: "stats" }, card("Total penjualan", rp(total)), card("Bagi hasil koperasi", rp(share)), card("Jumlah transaksi", String(records)),
+        card("Rata-rata per transaksi (ATV)", rp(records ? total / records : 0)), card("Rata-rata per nota", rp(notes ? total / notes : 0))),
       charts(
         panel(mode.value === "tahun" ? "Penjualan per bulan" : "Penjualan per tanggal", salesTrend(rows, mode.value === "tahun"), true),
         panel("Cara bayar", donat([["QRIS", toCents(sum(rows, "qris"))], ["Tunai", toCents(sum(rows, "cash"))]], "Cara bayar")),
@@ -272,15 +274,20 @@ export function renderDashboard(container) {
     fill(cashier, "Semua kasir", [...new Set(trx[tab].map((t) => t.cashierName))].filter(Boolean).map((n) => [n, n]));
   }
 
+  /** Penjualan dibaca dari ringkasan harian (satu dokumen per unit per bulan), bukan dari tiap transaksi. */
   function loadTrx() {
     const p = periods(), keys = [...p.now, ...p.before].sort();
     const key = `${keys[0]}|${keys.at(-1)}`;
     if (key === loaded) return;
     loaded = key;
     stopTrx.forEach((s) => s());
+    trx = { kantin: [], minimarket: [] };
     stopTrx = ["kantin", "minimarket"].map((unit) => onSnapshot(
-      query(collection(db, `${unit}_trx`), where("period", ">=", keys[0]), where("period", "<=", keys.at(-1))),
-      (s) => { trx[unit] = s.docs.map((d) => d.data()); draw(); }, (error) => toast(error.message, true)));
+      query(collection(db, "ringkasan"), where("key", ">=", `${unit}_${keys[0]}`), where("key", "<=", `${unit}_${keys.at(-1)}`)),
+      (s) => {
+        trx[unit] = s.docs.flatMap((d) => JSON.parse(d.data().data)).map((r) => ({ ...r, status: "verified" }));
+        draw();
+      }, (error) => toast(error.message, true)));
   }
 
   function draw() {
@@ -289,12 +296,13 @@ export function renderDashboard(container) {
     if (!month.value) month.value = Object.keys(data.balances).sort().at(-1) ?? today().slice(0, 7);
     loadTrx();
     const overdue = bills.filter((b) => b.due < today() && b.amount > b.paid);
-    todo.replaceChildren(card("Jurnal menunggu persetujuan", String(pending.length), "#jurnal-daftar"),
-      card("Kantin menunggu verifikasi", String(input.kantin.length), "#kantin"),
-      card("Minimarket menunggu verifikasi", String(input.minimarket.length), "#minimarket"),
+    todo.replaceChildren(card("Jurnal menunggu persetujuan", String(waiting.jurnal), "#jurnal-daftar"),
+      card("Kantin menunggu verifikasi", String(waiting.kantin), "#kantin"),
+      card("Minimarket menunggu verifikasi", String(waiting.minimarket), "#minimarket"),
       card("Tagihan lewat jatuh tempo", String(overdue.length), "#hutang-piutang"));
     filters();
     const p = periods();
+    notice.hidden = ready;
     body.replaceChildren(...(tab === "keuangan" ? finance(p) : tab === "kantin" ? canteen(p) : market(p)));
   }
 
@@ -302,11 +310,13 @@ export function renderDashboard(container) {
     (s) => { apply(s.docs.map((d) => d.data())); draw(); }, (error) => toast(error.message, true));
   const stops = [
     watch(["coa", "balances", "openings"], (d) => { data = d; draw(); }),
-    listen("journals", "status", "pending", (rows) => (pending = rows)),
-    listen("kantin_trx", "status", "input", (rows) => (input.kantin = rows)),
-    listen("minimarket_trx", "status", "input", (rows) => (input.minimarket = rows)),
     listen("bills", "status", "open", (rows) => (bills = rows))
   ];
+  // Jumlah antrean cukup dihitung (1 pembacaan per 1.000 dokumen), tidak perlu mengunduh isinya.
+  [["jurnal", "journals", "pending"], ["kantin", "kantin_trx", "input"], ["minimarket", "minimarket_trx", "input"]].forEach(([id, name, value]) =>
+    getCountFromServer(query(collection(db, name), where("status", "==", value)))
+      .then((s) => { waiting[id] = s.data().count; draw(); }, (error) => toast(error.message, true)));
+  stops.push(onSnapshot(doc(db, "ringkasan", "_siap"), (s) => { ready = s.exists(); draw(); }, (error) => toast(error.message, true)));
   [mode, month, tenant, cashier].forEach((node) => node.addEventListener("change", () => month.value && draw()));
   return () => [...stops, ...stopTrx].forEach((stop) => stop());
 }
