@@ -82,7 +82,11 @@ function route() {
 watchAuth((user) => {
   stopProfile(); stopPage(); stopPage = () => {};
   profile = null;
-  if (!user) { $("content").replaceChildren(); return show("login"); }
+  if (!user) {
+    // Setelah keluar, alamat kembali ke halaman awal agar pengguna berikutnya mulai dari menu pertama.
+    history.replaceState(null, "", new URL("./", location.href).pathname);
+    $("content").replaceChildren(); return show("login");
+  }
   // Memantau profil: perubahan peran atau penonaktifan langsung berlaku.
   stopProfile = onSnapshot(doc(db, "users", user.uid), (snapshot) => {
     const data = snapshot.data();
