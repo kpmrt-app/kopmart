@@ -43,3 +43,12 @@ td.l2 { padding-left:24px; } td.l3 { padding-left:40px; } td.l4 { padding-left:5
   #sidebar.open { transform:none; }
   #userInfo { font-size:11px; }
 }
+.stats { display:grid; gap:12px; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); margin-bottom:16px; }
+.stats .card { margin:0; }
+.stats b { display:block; font-size:22px; margin-top:6px; }
+.bars { display:flex; gap:10px; align-items:flex-end; height:180px; overflow-x:auto; }
+.bars > div { flex:1; min-width:40px; text-align:center; font-size:12px; }
+.bars span { display:inline-block; width:14px; margin:0 1px; background:var(--utama); border-radius:4px 4px 0 0; vertical-align:bottom; }
+.bars span.out { background:#e08a1e; }
+textarea { display:block; width:100%; margin-top:4px; padding:9px; border:1px solid var(--garis); border-radius:8px; font:inherit; }
+td input[type=checkbox] { width:auto; margin:0; }

@@ -9,6 +9,9 @@ import { renderLedger, renderTrial, renderLK } from "./modules/laporan.js";
 import { renderPeriod } from "./modules/periode.js";
 import { renderAssets } from "./modules/aset.js";
 import { renderUnit } from "./modules/unit.js";
+import { renderDashboard } from "./modules/dashboard.js";
+import { renderBills } from "./modules/hutang.js";
+import { renderRecon } from "./modules/rekon.js";
 
 const $ = (id) => document.getElementById(id);
 let profile = null;
@@ -47,6 +50,9 @@ function route() {
   else if (page.id === "periode") stopPage = renderPeriod($("content"), profile);
   else if (page.id === "aset") stopPage = renderAssets($("content"), profile);
   else if (page.id === "kantin" || page.id === "minimarket") stopPage = renderUnit($("content"), profile, page.id);
+  else if (page.id === "dashboard") stopPage = renderDashboard($("content"));
+  else if (page.id === "hutang-piutang") stopPage = renderBills($("content"), profile);
+  else if (page.id === "rekonsiliasi") stopPage = renderRecon($("content"), profile);
   else $("content").append(el("div", { className: "card", textContent: `Modul ini kita bangun pada Tahap ${page.stage}.` }));
 }
 
@@ -76,3 +82,4 @@ $("loginForm").addEventListener("submit", (event) => {
 $("logoutBtn").addEventListener("click", logout);
 $("menuToggle").addEventListener("click", () => $("sidebar").classList.toggle("open"));
 window.addEventListener("hashchange", route);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

@@ -79,3 +79,31 @@ export function computeLK(layout, accounts, opening, balances, year, upto) {
   }
   return { rows, check: months.map((m) => value(total, m) - value(liab, m)) };
 }
+
+/** Membaca tempelan mutasi: tanggal;masuk;keluar. Tanggal YYYY-MM-DD atau DD/MM/YYYY, angka gaya Indonesia. */
+export function parseMutation(text) {
+  const number = (v) => Math.round(Number(String(v ?? "").trim().replace(/\./g, "").replace(",", ".") || 0) * 100);
+  const rows = [], bad = [];
+  text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).forEach((line) => {
+    const [d = "", inn, out] = line.split(/[;\t]/);
+    const m = d.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const date = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : d.trim();
+    const amount = number(inn) - number(out);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(amount) && amount) rows.push({ date, amount });
+    else bad.push(line);
+  });
+  return { rows, bad };
+}
+
+/** Mencocokkan nilai sama persis dengan selisih tanggal paling jauh 3 hari. Satu baris dipakai sekali. */
+export function matchMutation(entries, statement) {
+  const used = new Set(), unmatched = [];
+  const day = (d) => Date.parse(d) / 86400000;
+  for (const s of statement) {
+    const best = entries.filter((e) => !used.has(e.key) && e.amount === s.amount && Math.abs(day(e.date) - day(s.date)) <= 3)
+      .sort((a, b) => Math.abs(day(a.date) - day(s.date)) - Math.abs(day(b.date) - day(s.date)))[0];
+    if (best) used.add(best.key);
+    else unmatched.push(s);
+  }
+  return { matched: used, unmatched };
+}

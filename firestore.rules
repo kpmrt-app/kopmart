@@ -15,6 +15,34 @@ service cloud.firestore {
       allow get, list: if aktif() && me().role == 'superadmin';
       allow write: if false;
     }
+    match /coa/{id} {
+      allow read: if aktif();
+      allow write: if false;
+    }
+    match /tenants/{id} {
+      allow read: if aktif();
+      allow write: if false;
+    }
+    match /banks/{id} {
+      allow read: if aktif() && me().role in ['superadmin', 'manager', 'accounting', 'auditor'];
+      allow write: if false;
+    }
+    match /journals/{id} {
+      allow read: if aktif() && me().role in ['superadmin', 'manager', 'accounting', 'auditor'];
+      allow write: if false;
+    }
+    match /kantin_trx/{id} {
+      allow read: if aktif() && me().role in ['superadmin', 'manager', 'accounting', 'auditor', 'kasir_kantin'];
+      allow write: if false;
+    }
+    match /minimarket_trx/{id} {
+      allow read: if aktif() && me().role in ['superadmin', 'manager', 'accounting', 'auditor', 'kasir_minimarket'];
+      allow write: if false;
+    }
+    match /{koleksi}/{id} {
+      allow read: if koleksi in ['balances', 'openings', 'periods', 'report_layout', 'assets', 'settings', 'bills', 'recons']
+        && aktif() && me().role in ['superadmin', 'manager', 'accounting', 'auditor'];
+    }
     // Semua penulisan hanya lewat Apps Script. Koleksi lain dibuka bertahap.
     match /{document=**} {
       allow read, write: if false;

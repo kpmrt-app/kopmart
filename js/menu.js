@@ -18,6 +18,8 @@ export const MENU = [
   ["jurnal-daftar", "Daftar Jurnal", "Jurnal", SEMUA, 3],
   ["kantin", "Kas Kantin", "Unit Usaha", [...SEMUA, "kasir_kantin"], 6],
   ["minimarket", "Minimarket", "Unit Usaha", [...SEMUA, "kasir_minimarket"], 6],
+  ["hutang-piutang", "Hutang Piutang", "Keuangan", SEMUA, 7],
+  ["rekonsiliasi", "Rekonsiliasi Bank", "Keuangan", SEMUA, 7],
   ["aset", "Aset Tetap", "Aset", SEMUA, 5],
   ["buku-besar", "Buku Besar", "Laporan", SEMUA, 4],
   ["neraca-saldo", "Neraca Saldo", "Laporan", SEMUA, 4],
