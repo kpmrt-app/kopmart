@@ -3,6 +3,7 @@ import { login, logout, watchAuth } from "./auth.js";
 import { el, toast, withBusy } from "./ui.js";
 import { MENU, ROLES } from "./menu.js";
 import { renderUsers } from "./modules/pengaturan.js";
+import { renderMaster } from "./modules/master.js";
 
 const $ = (id) => document.getElementById(id);
 let profile = null;
@@ -31,6 +32,7 @@ function route() {
   $("content").replaceChildren();
   $("sidebar").classList.remove("open");
   if (page.id === "users") stopPage = renderUsers($("content"), profile);
+  else if (page.id === "master") stopPage = renderMaster($("content"));
   else $("content").append(el("div", { className: "card", textContent: `Modul ini kita bangun pada Tahap ${page.stage}.` }));
 }
 
