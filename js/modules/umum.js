@@ -21,3 +21,6 @@ export function watch(names, onData) {
 
 export const pick = (docs) => Object.fromEntries(Object.entries(docs).map(([id, d]) => [id, d.accounts ?? {}]));
 export const level4 = (coa) => Object.values(coa).filter((a) => a.level === 4).sort((a, b) => a.id.localeCompare(b.id));
+
+/** Transaksi unit usaha yang sudah sah: diverifikasi di aplikasi ini, atau berstatus Approved pada aplikasi lama. */
+export const sah = (t) => t.status === "verified" || t.status === "journaled" || (t.status === "history" && t.approved === true);

@@ -1,4 +1,6 @@
+import { db, doc, onSnapshot } from "../db.js";
 import { api } from "../api.js";
+import { showLog } from "./riwayat.js";
 import { el, toast, withBusy } from "../ui.js";
 import { balanceAt, depreciation } from "../hitung.js";
 import { today, money, field, cell, table, watch, pick } from "./umum.js";
@@ -11,7 +13,7 @@ const GROUPS = {
 };
 
 export function renderAssets(container, profile) {
-  let data = null, editing = null;
+  let data = null, editing = null, draftKey = "";
   const canEdit = ["superadmin", "accounting"].includes(profile.role);
   const month = el("input", { type: "month", value: "2026-08" });
   const list = el("div"), check = el("div");
@@ -23,13 +25,15 @@ export function renderAssets(container, profile) {
   const life = el("input", { type: "number", min: 1, max: 600, required: true });
   const cost = el("input", { type: "number", min: 1, step: "0.01", required: true });
   const stop = el("input", { type: "month" });
+  const rate = el("input", { type: "number", min: 1, max: 100, step: "0.01", placeholder: "Contoh: 25" });
+  const draftBox = el("div"), logBox = el("div");
   const save = el("button", { type: "submit", textContent: "Simpan aset" });
   const reset = el("button", { type: "button", className: "ghost", textContent: "Kosongkan" });
   const title = el("h3", { textContent: "Aset baru" });
   const form = el("form", { className: "card noprint" }, title,
     el("p", { textContent: "Formulir ini tidak membuat jurnal perolehan. Catat pembeliannya lewat Input Jurnal." }),
     el("div", { className: "grid" }, field("Nama aset", name), field("Kelompok", group), field("Tanggal perolehan", date),
-      field("Mulai susut", start), field("Umur manfaat (bulan)", life), field("Harga perolehan", cost), field("Henti susut (jika dilepas)", stop)),
+      field("Mulai susut", start), field("Umur manfaat (bulan)", life), field("atau tarif per tahun (%)", rate), field("Harga perolehan", cost), field("Henti susut (jika dilepas)", stop)),
     save, " ", reset);
 
   const period = el("input", { type: "month", value: "2026-09" });
@@ -39,10 +43,11 @@ export function renderAssets(container, profile) {
     field("Bulan", period), run);
 
   container.append(el("div", { className: "card" }, field("Posisi per akhir bulan", month), list, check));
-  if (canEdit) container.append(form, runCard);
+  if (canEdit) container.append(draftBox, form, runCard);
+  container.append(logBox);
 
   function clear() {
-    editing = null; form.reset(); title.textContent = "Aset baru";
+    editing = null; draftKey = ""; form.reset(); title.textContent = "Aset baru";
   }
 
   function edit(id) {
@@ -63,8 +68,10 @@ export function renderAssets(container, profile) {
       g.cost += v.cost; g.accumulated += v.accumulated;
       const button = el("button", { type: "button", className: "ghost", textContent: "Ubah" });
       button.addEventListener("click", () => edit(id));
+      const history = el("button", { type: "button", className: "ghost", textContent: "Riwayat" });
+      history.addEventListener("click", () => withBusy(history, () => showLog(logBox, id, a.name)));
       return el("tr", {}, cell(a.name, "wrap"), cell(GROUPS[a.group][0]), cell(a.date), cell(`${v.used} dari ${a.life}`),
-        cell(money(v.cost), "num"), cell(money(v.accumulated), "num"), cell(money(v.book), "num"), el("td", {}, ...(canEdit ? [button] : [])));
+        cell(money(v.cost), "num"), cell(money(v.accumulated), "num"), cell(money(v.book), "num"), el("td", {}, ...(canEdit ? [button, " "] : []), history));
     });
     rows.push(el("tr", { className: "sum" }, cell("TOTAL"), cell(""), cell(""), cell(""),
       cell(money(total.cost), "num"), cell(money(total.accumulated), "num"), cell(money(total.book), "num"), cell("")));
@@ -89,7 +96,7 @@ export function renderAssets(container, profile) {
     event.preventDefault();
     withBusy(save, async () => {
       await api("asset.save", { id: editing, name: name.value, group: group.value, date: date.value, start: start.value,
-        life: Number(life.value), cost: Number(cost.value), stop: stop.value });
+        life: Number(life.value), cost: Number(cost.value), stop: stop.value, draftKey });
       toast("Aset tersimpan.");
       clear();
     });
@@ -100,5 +107,24 @@ export function renderAssets(container, profile) {
     const result = await api("asset.depreciate", { period: period.value });
     toast(`${result.number} dibuat dan menunggu persetujuan.`);
   }));
-  return watch(["assets", "balances", "openings"], (d) => { data = d; draw(); });
+  rate.addEventListener("input", () => { if (Number(rate.value) > 0) life.value = Math.round(1200 / Number(rate.value)); });
+
+  /** Pembelian aset dari jurnal yang disetujui, menunggu dilengkapi. */
+  const stopDrafts = canEdit ? onSnapshot(doc(db, "settings", "asset_drafts"), (snapshot) => {
+    const items = snapshot.data()?.items ?? [];
+    draftBox.replaceChildren(...(items.length ? [el("div", { className: "card noprint" }, el("h3", { textContent: `Draf aset dari jurnal pembelian (${items.length})` }),
+      table(["Tanggal", "Nama", "Kelompok", "Harga", "Jurnal", ""], el("tbody", {}, ...items.map((d) => {
+        const fill = el("button", { type: "button", textContent: "Lengkapi" });
+        fill.addEventListener("click", () => {
+          clear();
+          draftKey = d.key;
+          Object.assign(name, { value: d.name }); group.value = d.group; date.value = d.date; start.value = d.date.slice(0, 7); cost.value = d.cost;
+          title.textContent = "Aset baru dari jurnal " + d.journalNo;
+          form.scrollIntoView();
+        });
+        return el("tr", {}, cell(d.date), cell(d.name, "wrap"), cell(GROUPS[d.group][0]), cell(money(Math.round(d.cost * 100)), "num"), cell(d.journalNo), el("td", {}, fill));
+      }))))] : []));
+  }) : () => {};
+  const stopData = watch(["assets", "balances", "openings"], (d) => { data = d; draw(); });
+  return () => { stopData(); stopDrafts(); };
 }

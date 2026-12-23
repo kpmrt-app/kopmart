@@ -1,6 +1,8 @@
 import { db, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
 import { el, toast, withBusy, badgeCell } from "../ui.js";
+import { exportExcel } from "../ekspor.js";
+import { showLog } from "./riwayat.js";
 
 const STATUS = { pending: "Menunggu", approved: "Disetujui", rejected: "Ditolak", cancelled: "Dibatalkan" };
 const money = (n) => Number(n || 0).toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -53,9 +55,11 @@ export function renderJournalForm(container) {
     akun.setAttribute("list", "daftarAkun");
     const number = (value) => el("input", { type: "number", min: 0, step: "0.01", value: value || "" });
     const remove = el("button", { type: "button", className: "ghost", textContent: "×", title: "Hapus baris" });
-    const tr = el("tr", {}, ...[akun, el("input", { value: line.memo ?? "" }), number(line.debit), number(line.credit), remove]
+    const up = el("button", { type: "button", className: "ghost", textContent: "↑", title: "Naikkan baris" });
+    const tr = el("tr", {}, ...[akun, el("input", { value: line.memo ?? "" }), number(line.debit), number(line.credit), el("span", { className: "row-tools" }, up, remove)]
       .map((node) => el("td", {}, node)));
     remove.addEventListener("click", () => { tr.remove(); count(); });
+    up.addEventListener("click", () => tr.previousElementSibling?.before(tr));
     body.append(tr);
     count();
   }
@@ -113,13 +117,19 @@ export function renderJournalList(container, profile, pendingOnly) {
   const status = el("select", {}, el("option", { value: "", textContent: "Semua status" }),
     ...Object.entries(STATUS).map(([value, textContent]) => el("option", { value, textContent })));
   const search = el("input", { type: "search", placeholder: "Nomor, keterangan, atau pembuat" });
+  const cashAccount = el("select", {}, el("option", { value: "", textContent: "Semua akun" }));
+  const order = el("select", {}, ...[["baru", "Tanggal terbaru"], ["lama", "Tanggal terlama"], ["besar", "Nilai terbesar"]]
+    .map(([value, textContent]) => el("option", { value, textContent })));
+  let shownRows = [];
+  const download = el("button", { type: "button", className: "ghost", textContent: "Unduh Excel" });
+  const logBox = el("div");
   const summary = el("p");
   const body = el("tbody");
   const detail = el("div");
   const filters = el("div", { className: "grid" });
-  if (!pendingOnly) filters.append(field("Bulan", month), field("Status", status));
+  if (!pendingOnly) filters.append(field("Bulan", month), field("Status", status), field("Akun kas atau bank", cashAccount), field("Urutkan", order));
   filters.append(field("Cari", search));
-  container.append(detail, el("div", { className: "card" }, filters, summary,
+  container.append(detail, logBox, el("div", { className: "card" }, filters, el("div", { className: "actions noprint" }, download), summary,
     el("div", { className: "table-wrap" }, el("table", {}, headRow(["Tanggal", "Nomor", "Keterangan", "Pembuat", "Total", "Status", ""]), body))));
 
   function draw() {
@@ -127,7 +137,9 @@ export function renderJournalList(container, profile, pendingOnly) {
     const shown = journals
       .filter((j) => !status.value || j.status === status.value)
       .filter((j) => `${j.number} ${j.description} ${j.createdByName}`.toLowerCase().includes(q))
-      .sort((a, b) => b.date.localeCompare(a.date) || b.number.localeCompare(a.number));
+      .filter((j) => !cashAccount.value || j.lines.some((l) => l.coaId === cashAccount.value))
+      .sort((a, b) => (order.value === "besar" && b.total - a.total) || (order.value === "lama" ? -1 : 1) * (b.date.localeCompare(a.date) || b.number.localeCompare(a.number)));
+    shownRows = shown;
     summary.textContent = `${shown.length} jurnal, total ${money(shown.reduce((s, j) => s + j.total, 0))}`;
     body.replaceChildren(...shown.map((j) => {
       const open = el("button", { type: "button", className: "ghost", textContent: "Lihat" });
@@ -188,6 +200,7 @@ export function renderJournalList(container, profile, pendingOnly) {
         setTimeout(() => URL.revokeObjectURL(link.href), 1000);
       }, true));
     }
+    buttons.push(action("Riwayat", () => showLog(logBox, j.number, j.number), true));
     buttons.push(action("Tutup", async () => { selected = null; drawDetail(); }, true));
 
     const lines = j.lines.map((l) => el("tr", {},
@@ -214,10 +227,29 @@ export function renderJournalList(container, profile, pendingOnly) {
     }, (error) => toast(error.message, true));
   }
 
+  download.addEventListener("click", () => withBusy(download, async () => {
+    if (!shownRows.length) throw new Error("Tidak ada jurnal untuk diunduh.");
+    const c = (v) => Math.round((v || 0) * 100);
+    const rows = shownRows.flatMap((j) => j.lines.map((l) => ({ style: "", cells: [j.date, j.number, j.description,
+      `${l.coaId} ${accounts.get(l.coaId)?.name ?? ""}`, l.memo || "", STATUS[j.status], c(l.debit), c(l.credit)] })));
+    const total = (i) => rows.reduce((s, r) => s + r.cells[i], 0);
+    rows.push({ style: "total", cells: ["TOTAL", "", "", "", "", "", total(6), total(7)] });
+    await exportExcel({ file: `Daftar Jurnal ${pendingOnly ? "menunggu" : month.value}`, report: "Daftar Jurnal",
+      period: pendingOnly ? "Menunggu persetujuan" : `Periode ${month.value}`, sections: [{ sheet: "Jurnal", title: "Rincian", textColumns: 6,
+        head: ["Tanggal", "Nomor", "Keterangan", "Akun", "Catatan", "Status", "Debit", "Kredit"], rows }] });
+  }));
+  cashAccount.addEventListener("change", draw);
+  order.addEventListener("change", draw);
   month.addEventListener("change", load);
   status.addEventListener("change", draw);
   search.addEventListener("input", draw);
-  const stopAccounts = onSnapshot(collection(db, "coa"), (snapshot) => { accounts = accountMap(snapshot); drawDetail(); });
+  const stopAccounts = onSnapshot(collection(db, "coa"), (snapshot) => {
+    accounts = accountMap(snapshot);
+    cashAccount.replaceChildren(el("option", { value: "", textContent: "Semua akun" }), ...[...accounts.values()]
+      .filter((a) => a.level === 4 && a.id.startsWith("111")).sort((a, b) => a.id.localeCompare(b.id))
+      .map((a) => el("option", { value: a.id, textContent: `${a.id} ${a.name}` })));
+    draw();
+  });
   load();
   return () => { stopJournals(); stopAccounts(); };
 }

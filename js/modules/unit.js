@@ -2,8 +2,9 @@ import { db, doc, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
 import { el, toast, withBusy, badgeCell } from "../ui.js";
 import { today, money, field, cell, table, level4 } from "./umum.js";
+import { renderRecap } from "./rekap.js";
 
-const STATUS = { input: "Menunggu verifikasi", verified: "Terverifikasi", journaled: "Sudah dijurnal", rejected: "Dikembalikan", cancelled: "Dibatalkan" };
+const STATUS = { history: "Riwayat aplikasi lama", input: "Menunggu verifikasi", verified: "Terverifikasi", journaled: "Sudah dijurnal", rejected: "Dikembalikan", cancelled: "Dibatalkan" };
 const KANAL = { kantin: [["qris", "QRIS"], ["cash", "Tunai"]], minimarket: [["qris", "QRIS"], ["cash", "Tunai"], ["edc", "EDC"], ["voucher", "Voucher"]] };
 const BAWAAN = { startDate: "2026-09-01", sharePct: 15, kantinBank: "1110109", konsinyasi: "2110102", mmRevenue: "4110101", mmQris: "1110108",
   mmEdc: "1110108", mmCash: "1110101", mmVoucher: "2160103", feeAccount: "6230115", shortAccount: "7110103", overAccount: "7110102" };
@@ -38,6 +39,7 @@ export function renderUnit(container, profile, unit) {
   const extra = unit === "kantin" ? { notaQris: ["Jumlah nota QRIS", num()], notaCash: ["Jumlah nota tunai", num()] }
     : { count: ["Jumlah transaksi", num()], margin: ["Margin (informasi)", num()] };
   const note = el("input", { maxLength: 120 });
+  const special = el("input", { type: "checkbox" });
   const hint = el("p");
   const formTitle = el("h3", { textContent: "Input penjualan" });
   const save = el("button", { type: "submit", textContent: "Simpan" });
@@ -45,7 +47,8 @@ export function renderUnit(container, profile, unit) {
   const form = el("form", { className: "card noprint" }, formTitle,
     el("div", { className: "grid" }, field("Tanggal", date), field("Shift", shift), ...(unit === "kantin" ? [field("Tenant", tenant)] : []),
       ...KANAL[unit].map(([key, label]) => field(`${label} (Rp)`, amounts[key])),
-      ...Object.values(extra).map(([label, input]) => field(label, input)), field("Catatan", note)),
+      ...Object.values(extra).map(([label, input]) => field(label, input)), field("Catatan", note),
+      ...(unit === "kantin" ? [el("label", {}, special, "Pesanan / Special Project")] : [])),
     hint, save, " ", reset);
 
   // ---- Daftar dan verifikasi ----
@@ -55,9 +58,12 @@ export function renderUnit(container, profile, unit) {
   const payCard = el("div", { className: "card" });
   const ruleCard = el("div", { className: "card" });
 
+  const recapBox = el("div");
+  let stopRecap = () => {};
   const pages = [];
   if (finance || kasir) pages.push(["Input", [form, listCard]]);
   else pages.push(["Daftar", [listCard]]);
+  pages.push(["Rekap dan cetak", [recapBox]]);
   if (unit === "kantin" && !kasir) pages.push(["Bayar tenant", [payCard]]);
   if (finance) pages.push(["Aturan jurnal", [ruleCard]]);
   const body = el("div");
@@ -67,6 +73,8 @@ export function renderUnit(container, profile, unit) {
       [...tabs.children].forEach((t) => (t.className = t === tab ? "" : "ghost"));
       body.replaceChildren(...nodes);
       if (title === "Aturan jurnal") drawRules();
+      stopRecap(); stopRecap = () => {};
+      if (title === "Rekap dan cetak") { recapBox.replaceChildren(); stopRecap = renderRecap(recapBox, profile, unit); }
     });
     return tab;
   }));
@@ -82,12 +90,13 @@ export function renderUnit(container, profile, unit) {
   function clear() {
     editing = null; newId = crypto.randomUUID();
     [...Object.values(amounts), ...Object.values(extra).map((e) => e[1]), note].forEach((i) => (i.value = ""));
-    tenant.value = ""; formTitle.textContent = "Input penjualan"; preview();
+    tenant.value = ""; special.checked = false; formTitle.textContent = "Input penjualan"; preview();
   }
 
   function edit(t) {
     editing = t.id; formTitle.textContent = "Perbaiki input";
     date.value = t.date; shift.value = t.shift; tenant.value = t.tenantId || ""; note.value = t.note || "";
+    special.checked = Boolean(t.special);
     Object.entries(amounts).forEach(([key, input]) => (input.value = t[key] || ""));
     Object.entries(extra).forEach(([key, [, input]]) => (input.value = t[key] || ""));
     preview(); form.scrollIntoView();
@@ -164,6 +173,13 @@ export function renderUnit(container, profile, unit) {
   // ---- Pembayaran tenant ----
   const payDate = el("input", { type: "date", value: today(), max: today() });
   const paySource = el("select");
+  const payMode = el("select", {}, el("option", { value: "qris", textContent: "QRIS saja (tunai sudah diambil tenant)" }),
+    el("option", { value: "semua", textContent: "QRIS dan tunai (semua lewat transfer)" }));
+  payMode.addEventListener("change", () => drawPay());
+  /** Nilai yang ditransfer untuk sekumpulan penjualan. Sama dengan hitungan payTenant_ di Unit.gs. */
+  const transferOf = (rows) => rows.reduce((total, r) => total + (payMode.value === "qris"
+    ? Math.min(Math.round(r.tenantShare * 100), Math.round(Math.round(r.qris * 100) * (100 - r.sharePct) / 100))
+    : Math.round(r.tenantShare * 100)), 0) / 100;
 
   function drawPay() {
     const groups = {};
@@ -179,18 +195,20 @@ export function renderUnit(container, profile, unit) {
       const action = finance ? button("Catat pembayaran", async () => {
         const batch = [...g.rows].sort((a, b) => a.date.localeCompare(b.date)).filter((r) => r.date <= payDate.value).slice(0, 150);
         if (!batch.length) throw new Error("Tidak ada penjualan sampai tanggal bayar tersebut.");
-        if (!confirm(`Catat pembayaran Rp${rp(sum(batch, "tenantShare"))} untuk ${names} pada ${payDate.value}?`)) return;
-        const result = await api("tenant.pay", { ids: batch.map((r) => r.id), date: payDate.value, source: paySource.value });
+        const cashPart = sum(batch, "tenantShare") - transferOf(batch);
+        if (!confirm(`Transfer Rp${rp(transferOf(batch))} untuk ${names} pada ${payDate.value}?` +
+          (cashPart > 0 ? ` Bagian tunai Rp${rp(cashPart)} dicatat sudah diambil di kantin.` : ""))) return;
+        const result = await api("tenant.pay", { ids: batch.map((r) => r.id), date: payDate.value, source: paySource.value, mode: payMode.value });
         toast(`${result.number} dibuat dan menunggu persetujuan.`);
       }) : "";
       return el("tr", {}, cell(names, "wrap"), cell(g.account || "Belum ada rekening", "wrap"), cell(range), cell(String(g.rows.length), "num"),
-        cell(rp(total), "num"), el("td", {}, action));
+        cell(rp(total), "num"), cell(rp(transferOf(g.rows)), "num"), el("td", {}, action));
     });
-    rows.push(el("tr", { className: "sum" }, cell("TOTAL BELUM DIBAYAR"), cell(""), cell(""), cell(""), cell(rp(sum(unpaid, "tenantShare")), "num"), cell("")));
+    rows.push(el("tr", { className: "sum" }, cell("TOTAL BELUM DIBAYAR"), cell(""), cell(""), cell(""), cell(rp(sum(unpaid, "tenantShare")), "num"), cell(rp(transferOf(unpaid)), "num"), cell("")));
     payCard.replaceChildren(el("h3", { textContent: "Bagian tenant yang belum dibayar" }),
       el("p", { textContent: "Hanya penjualan yang jurnalnya sudah disetujui. Lakukan transfer di bank, lalu catat di sini." }),
-      ...(finance ? [el("div", { className: "grid noprint" }, field("Tanggal bayar", payDate), field("Dibayar dari", paySource))] : []),
-      table(["Tenant", "Rekening", "Tanggal penjualan", "Transaksi", "Bagian tenant", ""], el("tbody", {}, ...rows)));
+      ...(finance ? [el("div", { className: "grid noprint" }, field("Tanggal bayar", payDate), field("Dibayar dari", paySource), field("Isi transfer", payMode))] : []),
+      table(["Tenant", "Rekening", "Tanggal penjualan", "Transaksi", "Bagian tenant", "Ditransfer", ""], el("tbody", {}, ...rows)));
   }
 
   // ---- Aturan jurnal ----
@@ -247,7 +265,7 @@ export function renderUnit(container, profile, unit) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     withBusy(save, async () => {
-      await api("trx.save", { unit, id: editing || newId, isNew: !editing, date: date.value, shift: shift.value, tenantId: tenant.value, note: note.value,
+      await api("trx.save", { unit, id: editing || newId, isNew: !editing, date: date.value, shift: shift.value, tenantId: tenant.value, note: note.value, special: special.checked,
         ...Object.fromEntries(Object.entries(amounts).map(([k, i]) => [k, Number(i.value || 0)])),
         ...Object.fromEntries(Object.entries(extra).map(([k, [, i]]) => [k, Number(i.value || 0)])) });
       toast("Tersimpan.");
@@ -258,5 +276,5 @@ export function renderUnit(container, profile, unit) {
   });
   preview();
 
-  return () => { stopDate(); stops.forEach((stop) => stop()); };
+  return () => { stopRecap(); stopDate(); stops.forEach((stop) => stop()); };
 }

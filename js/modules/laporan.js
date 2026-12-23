@@ -115,6 +115,7 @@ export function renderLK(container) {
   let data = null, report = null, part = 0;
   const month = el("input", { type: "month", value: today().slice(0, 7) });
   const zero = el("input", { type: "checkbox" });
+  const scope = el("select", {}, el("option", { value: "satu", textContent: "Satu bulan saja" }), el("option", { value: "kumulatif", textContent: "Januari s.d. bulan terpilih" }));
   const status = el("p"), out = el("div");
   const titles = ["Neraca (Balance Sheet)", "Laba Rugi (Income Statement)"];
   const tabs = el("div", { className: "tabs noprint" }, ...titles.map((title, i) => {
@@ -127,7 +128,7 @@ export function renderLK(container) {
     return tab;
   }));
   container.append(el("div", { className: "card" },
-    el("div", { className: "grid noprint" }, field("Sampai bulan", month), el("label", {}, zero, "Tampilkan akun bernilai nol")),
+    el("div", { className: "grid noprint" }, field("Cakupan", scope), field("Bulan", month), el("label", {}, zero, "Tampilkan akun bernilai nol")),
     exportButtons(() => report)), el("div", { className: "card" }, tabs, status, out));
 
   function draw() {
@@ -137,31 +138,35 @@ export function renderLK(container) {
     if (!layout) return out.replaceChildren(el("p", { textContent: "Template belum dipasang. Jalankan importLayout di Apps Script." }));
     const [year, upto] = [month.value.slice(0, 4), Number(month.value.slice(5))];
     const result = computeLK(layout, new Map(Object.entries(data.coa)), pick(data.openings)[year] ?? {}, pick(data.balances), year, upto);
-    const shown = result.rows.filter((r) => zero.checked || r.type !== "acc" || r.values.some(Boolean));
-    const months = BULAN.slice(0, upto);
+    const single = scope.value === "satu";
+    const slice = (values) => (single ? [values[upto - 1]] : values);
+    const shown = result.rows.filter((r) => zero.checked || r.type !== "acc" || slice(r.values).some(Boolean));
+    const months = single ? [BULAN[upto - 1]] : BULAN.slice(0, upto);
     // Baris 89 ke atas adalah laba rugi. Judul bagian pada template diganti judul tab.
     const sections = [[shown.filter((r) => r.n < 89 && r.n !== 2), false], [shown.filter((r) => r.n > 89), true]].map(([rows, ytd], i) => ({
       sheet: i ? "Laba Rugi" : "Neraca", title: titles[i],
-      head: ["Uraian", ...months.map((m) => `${m} ${year}`), ...(ytd ? [`YTD ${year}`] : [])],
+      head: ["Uraian", ...months.map((m) => `${m} ${year}`), ...(ytd && !single ? [`YTD ${year}`] : [])],
       rows: rows.map((r) => ({
-        cells: [r.label, ...r.values, ...(ytd ? [r.ytd] : [])],
+        cells: [r.label, ...slice(r.values), ...(ytd && !single ? [r.ytd] : [])],
         style: r.type === "title" ? "title" : r.type === "acc" ? "" : "total",
         indent: r.type === "acc" ? 1 : 0
       }))
     }));
-    report = { file: `Laporan Keuangan ${month.value}`, report: "Laporan Keuangan Konsolidasi",
-      period: `Periode Januari s.d. ${lastDay(Number(year), upto)}`, sections };
+    report = { file: `Laporan Keuangan ${month.value}${single ? "" : " kumulatif"}`, report: "Laporan Keuangan Konsolidasi",
+      period: `Periode ${single ? `1 ${LONG[upto - 1]}` : "Januari"} s.d. ${lastDay(Number(year), upto)}`, sections };
     const section = sections[part];
     out.replaceChildren(table(section.head, el("tbody", {}, ...section.rows.map((r) =>
       el("tr", { className: r.style === "title" ? "title" : r.style ? "sum" : "acc" },
         cell(r.cells[0]), ...r.cells.slice(1).map((v) => cell(v === null ? "" : money(v), "num"))))), "report"));
-    const bad = result.check.some(Boolean);
+    const check = result.check.map((v, i) => (single && i !== upto - 1 ? 0 : v));
+    const bad = check.some(Boolean);
     status.className = bad ? "bad" : "";
     status.replaceChildren(el("span", { className: `badge ${bad ? "no" : "ok"}`, textContent: bad
-      ? "Neraca TIDAK seimbang: " + result.check.map((v, i) => v && `${BULAN[i]} ${money(v)}`).filter(Boolean).join(", ")
-      : "Neraca seimbang pada semua bulan" }));
+      ? "Neraca TIDAK seimbang: " + check.map((v, i) => v && `${BULAN[i]} ${money(v)}`).filter(Boolean).join(", ")
+      : single ? "Neraca seimbang" : "Neraca seimbang pada semua bulan" }));
   }
 
+  scope.addEventListener("change", draw);
   month.addEventListener("change", draw);
   zero.addEventListener("change", draw);
   return watch(["coa", "balances", "openings", "report_layout"], (d) => { data = d; draw(); });

@@ -10,15 +10,16 @@ const script = (src) => (loaded[src] ??= new Promise((resolve, reject) => {
   node.onerror = () => { delete loaded[src]; node.remove(); reject(new Error("Pustaka ekspor gagal dimuat. Periksa koneksi internet.")); };
   document.head.append(node);
 }));
-const load = async (kind) => { for (const src of LIB[kind]) await script(src); };
+export const load = async (kind) => { for (const src of LIB[kind]) await script(src); };
 
 const COMPANY = "CV KOPMART";
 const NAVY = [11, 74, 139];
-const logo = () => fetch("logo.png").then((r) => r.blob()).then((blob) => new Promise((resolve) => {
+export const picture = (file) => fetch(file).then((r) => r.blob()).then((blob) => new Promise((resolve) => {
   const reader = new FileReader();
   reader.onload = () => resolve(reader.result);
   reader.readAsDataURL(blob);
 }));
+const logo = () => picture("logo.png");
 const printedAt = () => new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
 const format = (cents) => {
   if (cents === null || cents === undefined) return "";
@@ -48,7 +49,7 @@ export async function exportExcel(doc) {
     const text = section.textColumns ?? 1, width = section.head.length;
     const sheet = book.addWorksheet(section.sheet, {
       views: [{ state: "frozen", xSplit: text, ySplit: 7, showGridLines: false }],
-      pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "7:7",
+      pageSetup: { paperSize: 9, orientation: width <= 3 ? "portrait" : "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: "7:7",
         margins: { left: 0.35, right: 0.35, top: 0.5, bottom: 0.6, header: 0.2, footer: 0.3 } },
       headerFooter: { oddFooter: `&L&8${COMPANY} | ${doc.report}&R&8Halaman &P dari &N` }
     });
@@ -101,7 +102,7 @@ export async function exportExcel(doc) {
 export async function exportPdf(doc) {
   await load("pdf");
   const columns = Math.max(...doc.sections.map((s) => s.head.length));
-  const pdf = new window.jspdf.jsPDF({ orientation: "landscape", unit: "pt", format: columns > 10 ? "a3" : "a4" });
+  const pdf = new window.jspdf.jsPDF({ orientation: columns <= 3 ? "portrait" : "landscape", unit: "pt", format: columns > 10 ? "a3" : "a4" });
   const image = await logo();
   const pageW = pdf.internal.pageSize.getWidth(), pageH = pdf.internal.pageSize.getHeight(), margin = 32;
 
