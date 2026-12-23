@@ -1,7 +1,7 @@
 import { db, doc, onSnapshot } from "../db.js";
 import { api } from "../api.js";
 import { showLog } from "./riwayat.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, askConfirm } from "../ui.js";
 import { balanceAt, depreciation } from "../hitung.js";
 import { today, money, field, cell, table, watch, pick } from "./umum.js";
 
@@ -103,7 +103,7 @@ export function renderAssets(container, profile) {
   });
   date.addEventListener("change", () => { if (!editing) start.value = date.value.slice(0, 7); });
   run.addEventListener("click", () => withBusy(run, async () => {
-    if (!confirm(`Buat jurnal penyusutan ${period.value}?`)) return;
+    if (!(await askConfirm(`Buat jurnal penyusutan ${period.value}?`))) return;
     const result = await api("asset.depreciate", { period: period.value });
     toast(`${result.number} dibuat dan menunggu persetujuan.`);
   }));

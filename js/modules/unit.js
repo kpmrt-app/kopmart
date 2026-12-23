@@ -1,6 +1,6 @@
 import { db, doc, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy, badgeCell } from "../ui.js";
+import { el, toast, withBusy, badgeCell, askConfirm, askText } from "../ui.js";
 import { today, money, field, cell, table, level4 } from "./umum.js";
 import { renderRecap } from "./rekap.js";
 
@@ -111,7 +111,7 @@ export function renderUnit(container, profile, unit) {
       const open = t.status === "input" || t.status === "rejected";
       if (open && (finance || t.cashierUid === profile.uid)) {
         actions.push(button("Ubah", async () => edit(t), true), " ", button("Batal", async () => {
-          if (confirm("Batalkan input ini?")) await api("trx.cancel", { unit, id: t.id });
+          if (await askConfirm("Batalkan input ini?")) await api("trx.cancel", { unit, id: t.id });
         }, true));
       }
       let box = "";
@@ -122,7 +122,7 @@ export function renderUnit(container, profile, unit) {
       }
       if (finance && (t.status === "input" || t.status === "verified")) {
         actions.push(" ", button("Kembalikan", async () => {
-          const reason = prompt("Alasan pengembalian ke kasir:");
+          const reason = await askText("Alasan pengembalian ke kasir", { maxLength: 120 }, "Kembalikan transaksi");
           if (reason) await api("trx.reject", { unit, id: t.id, note: reason });
         }, true));
       }
@@ -139,7 +139,7 @@ export function renderUnit(container, profile, unit) {
       actions.push(button("Verifikasi yang dicentang (sesuai laporan)", async () => {
         const ids = [...checks].filter(([, box]) => box.checked).map(([id]) => id);
         if (!ids.length) throw new Error("Belum ada yang dicentang.");
-        if (!confirm(`${ids.length} transaksi sudah cocok dengan uang yang masuk?`)) return;
+        if (!(await askConfirm(`${ids.length} transaksi sudah cocok dengan uang yang masuk?`))) return;
         const result = await api("trx.verify", { unit, ids });
         toast(`${result.count} transaksi terverifikasi.`);
       }), " ");
@@ -196,8 +196,8 @@ export function renderUnit(container, profile, unit) {
         const batch = [...g.rows].sort((a, b) => a.date.localeCompare(b.date)).filter((r) => r.date <= payDate.value).slice(0, 150);
         if (!batch.length) throw new Error("Tidak ada penjualan sampai tanggal bayar tersebut.");
         const cashPart = sum(batch, "tenantShare") - transferOf(batch);
-        if (!confirm(`Transfer Rp${rp(transferOf(batch))} untuk ${names} pada ${payDate.value}?` +
-          (cashPart > 0 ? ` Bagian tunai Rp${rp(cashPart)} dicatat sudah diambil di kantin.` : ""))) return;
+        if (!(await askConfirm(`Transfer Rp${rp(transferOf(batch))} untuk ${names} pada ${payDate.value}?` +
+          (cashPart > 0 ? ` Bagian tunai Rp${rp(cashPart)} dicatat sudah diambil di kantin.` : "")))) return;
         const result = await api("tenant.pay", { ids: batch.map((r) => r.id), date: payDate.value, source: paySource.value, mode: payMode.value });
         toast(`${result.number} dibuat dan menunggu persetujuan.`);
       }) : "";

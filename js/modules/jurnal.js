@@ -1,6 +1,6 @@
 import { db, collection, onSnapshot, query, where } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy, badgeCell } from "../ui.js";
+import { el, toast, withBusy, badgeCell, askConfirm, askText } from "../ui.js";
 import { exportExcel } from "../ekspor.js";
 import { showLog } from "./riwayat.js";
 
@@ -165,12 +165,12 @@ export function renderJournalList(container, profile, pendingOnly) {
 
     if (j.status === "pending" && checker) {
       buttons.push(action("Setujui", async () => {
-        if (!confirm(`Setujui ${j.number}?`)) return;
+        if (!(await askConfirm(`Setujui ${j.number}?`))) return;
         await api("journal.decide", { id: j.id, approve: true });
         toast(`${j.number} disetujui.`);
       }));
       buttons.push(action("Tolak", async () => {
-        const note = prompt("Alasan penolakan:");
+        const note = await askText("Alasan penolakan", { maxLength: 120 }, "Tolak jurnal");
         if (!note) return;
         await api("journal.decide", { id: j.id, approve: false, note });
         toast(`${j.number} ditolak.`);
@@ -179,14 +179,14 @@ export function renderJournalList(container, profile, pendingOnly) {
     if (["pending", "rejected"].includes(j.status) && maker) {
       if (!j.reversalOf && !j.source) buttons.push(action("Revisi", async () => { draft = j; location.hash = "jurnal-input"; }, true));
       buttons.push(action("Batalkan", async () => {
-        if (!confirm(`Batalkan ${j.number}?`)) return;
+        if (!(await askConfirm(`Batalkan ${j.number}?`))) return;
         await api("journal.cancel", { id: j.id });
         toast(`${j.number} dibatalkan.`);
       }, true));
     }
     if (j.status === "approved" && maker && !j.reversalId && !j.reversalOf) {
       buttons.push(action("Buat jurnal pembalik", async () => {
-        if (!confirm(`Buat jurnal pembalik untuk ${j.number} bertanggal hari ini?`)) return;
+        if (!(await askConfirm(`Buat jurnal pembalik untuk ${j.number} bertanggal hari ini?`))) return;
         const result = await api("journal.reverse", { id: j.id });
         toast(`${result.number} dibuat dan menunggu persetujuan.`);
       }, true));

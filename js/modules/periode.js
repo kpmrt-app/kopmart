@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, askConfirm, askText } from "../ui.js";
 import { BULAN, today, field, cell, table, watch, level4 } from "./umum.js";
 
 export function renderPeriod(container, profile) {
@@ -39,8 +39,8 @@ export function renderPeriod(container, profile) {
       const button = el("button", { type: "button", className: "ghost", textContent: locked ? "Buka" : "Kunci" });
       button.hidden = locked ? profile.role !== "superadmin" : !["superadmin", "manager"].includes(profile.role);
       button.addEventListener("click", () => withBusy(button, async () => {
-        const reason = locked ? prompt("Alasan membuka periode:") : "";
-        if (locked ? !reason : !confirm(`Kunci periode ${name} ${year.value}?`)) return;
+        const reason = locked ? await askText("Alasan membuka periode", { maxLength: 120 }, "Buka periode") : "";
+        if (locked ? !reason : !(await askConfirm(`Kunci periode ${name} ${year.value}?`))) return;
         await api("period.set", { period: id, locked: !locked, reason });
         toast(`Periode ${name} ${locked ? "dibuka" : "dikunci"}.`);
       }));

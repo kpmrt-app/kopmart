@@ -1,5 +1,5 @@
 import { api } from "../api.js";
-import { el, toast, withBusy, badgeCell } from "../ui.js";
+import { el, toast, withBusy, badgeCell, askConfirm } from "../ui.js";
 import { today, money, field, cell, table, watch, level4 } from "./umum.js";
 
 const STATUS = { pending: "Jurnal menunggu", open: "Belum lunas", paid: "Lunas", void: "Batal" };
@@ -74,7 +74,7 @@ export function renderBills(container, profile) {
       }
       if (finance && state(b) === "open" && !b.journalId && !b.paid && !b.pending) {
         const cancel = el("button", { type: "button", className: "ghost", textContent: "Batal" });
-        cancel.addEventListener("click", () => withBusy(cancel, async () => { if (confirm("Batalkan tagihan ini?")) await api("bill.cancel", { id: b.id }); }));
+        cancel.addEventListener("click", () => withBusy(cancel, async () => { if (await askConfirm("Batalkan tagihan ini?")) await api("bill.cancel", { id: b.id }); }));
         actions.push(" ", cancel);
       }
       const late = state(b) === "open" && age(b.due) > 0;

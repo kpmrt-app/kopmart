@@ -26,5 +26,6 @@ export const MENU = [
   ["lk-konsol", "LK Konsol", "Laporan", SEMUA, 4],
   ["periode", "Saldo Awal dan Periode", "Tutup Periode", KELOLA, 4],
   ["master", "COA, Bank, Tenant", "Pengaturan", KELOLA, 2],
+  ["impor", "Impor Excel", "Pengaturan", ["superadmin"], 8],
   ["users", "Pengguna", "Pengaturan", ["superadmin"], 1]
 ].map(([id, title, group, roles, stage]) => ({ id, title, group, roles, stage }));

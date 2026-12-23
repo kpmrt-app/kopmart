@@ -13,6 +13,7 @@ import { renderUnit } from "./modules/unit.js";
 import { renderDashboard } from "./modules/dashboard.js";
 import { renderBills } from "./modules/hutang.js";
 import { renderRecon } from "./modules/rekon.js";
+import { renderImport } from "./modules/impor.js";
 
 const $ = (id) => document.getElementById(id);
 const ICONS = {
@@ -22,6 +23,7 @@ const ICONS = {
   "hutang-piutang": "M3 6h18v12H3zM3 10h18M7 15h4", rekonsiliasi: "M4 8h14l-3-3M20 16H6l3 3", aset: "M3 21h18M5 21V5l8-2v18M13 9h6v12M9 8h.01M9 12h.01M9 16h.01",
   "buku-besar": "M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z", "neraca-saldo": "M12 3v18M7 21h10M4 7h16M4 7l-3 6h6zM20 7l-3 6h6z",
   "lk-konsol": "M4 20V4M4 20h16M8 16v-5M12 16V7M16 16v-8", periode: "M5 5h14v16H5zM5 10h14M9 3v4M15 3v4", master: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",
+  impor: "M12 3v12M7 10l5 5 5-5M4 21h16",
   users: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 0 0 0-6M22 20c0-3-2-5-4-5"
 };
 const icon = (id) => {
@@ -59,6 +61,7 @@ function route() {
   $("content").scrollTop = 0;
   $("sidebar").classList.remove("open");
   if (page.id === "users") stopPage = renderUsers($("content"), profile);
+  else if (page.id === "impor") stopPage = renderImport($("content"));
   else if (page.id === "master") stopPage = renderMaster($("content"));
   else if (page.id === "jurnal-input") stopPage = renderJournalForm($("content"));
   else if (page.id === "jurnal-daftar") stopPage = renderJournalList($("content"), profile, false);

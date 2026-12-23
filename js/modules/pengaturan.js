@@ -1,6 +1,6 @@
 import { db, collection, onSnapshot } from "../db.js";
 import { api } from "../api.js";
-import { el, toast, withBusy } from "../ui.js";
+import { el, toast, withBusy, askText } from "../ui.js";
 import { ROLES } from "../menu.js";
 
 const roleSelect = (value) => {
@@ -48,8 +48,8 @@ export function renderUsers(container, profile) {
       const toggle = el("button", { type: "button", className: "ghost", disabled: self, textContent: user.active ? "Nonaktifkan" : "Aktifkan" });
       toggle.addEventListener("click", () => update(toggle, { uid: d.id, active: !user.active }));
       const reset = el("button", { type: "button", className: "ghost", textContent: "Ganti sandi" });
-      reset.addEventListener("click", () => {
-        const password = prompt(`Kata sandi baru untuk ${user.username} (minimal 8 karakter):`);
+      reset.addEventListener("click", async () => {
+        const password = await askText(`Kata sandi baru untuk ${user.username} (minimal 8 karakter)`, { type: "password", minLength: 8 }, "Ganti sandi pengguna");
         if (password) update(reset, { uid: d.id, password });
       });
       return el("tr", {},
